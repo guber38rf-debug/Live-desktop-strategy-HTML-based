@@ -8,6 +8,7 @@ import {
     StoneGalleryActor,
     StoneGalleryRenderer,
     StoneGalleryStairsActor,
+    TimberSpiralStairsActor,
 } from '+game/actors/buildings/gallery/GalleryActor'
 import { galleryHeight, galleryLinkPieces } from '+game/actors/buildings/gallery/galleryJoins'
 import { GuildhallActor } from '+game/actors/buildings/guildhall/GuildhallActor'
@@ -179,6 +180,8 @@ test('separate gallery modules join end to end with the stairs', async () => {
     const side = game.spawnActor(GalleryActor, player, [13, 11])!
     const human = game.spawnActor(HumanActor, player, [12, 17])!
     const target = toStep(game.pf.surfaces.get(`building:${gallery.id}:0`)!)
+    const landing = game.pf.surfaces.get(`building:${stairs.id}:3`)!
+    expect(landing.height).toBeCloseTo(TIMBER_GALLERY_HEIGHT * (23 / 24))
     const sideTarget = toStep(game.pf.surfaces.get(`building:${side.id}:0`)!)
     expect(game.pf.canMove(target, sideTarget)).toBe(true)
     const path = await human.setPathTo(target)
@@ -381,6 +384,90 @@ test('stone galleries cover the gap to wall coping on straight runs and at a tur
     renderer.destroy()
 })
 
+test.each([0, 0.35])('full-width crenellations block movement while the adjacent gallery remains walkable on a rise of %p', async (rise) => {
+    const { game, player } = fixture()
+    const first = game.spawnActor(StoneWallActor, player, [12, 12])!
+    game.world.getTile([13, 12]).height += rise
+    const second = game.spawnActor(StoneWallActor, player, [13, 12])!
+    expect(game.pf.surfaces.get(`building:${first.id}:0`)).toBeUndefined()
+    expect(game.pf.canStandOnGround(first.position)).toBe(false)
+    expect(game.pf.surfaces.get(`building:${second.id}:0`)).toBeUndefined()
+
+    const firstGallery = game.spawnActor(StoneGalleryActor, player, [12, 13])!
+    const secondGallery = game.spawnActor(StoneGalleryActor, player, [13, 13])!
+    const start = toStep(game.pf.surfaces.get(`building:${firstGallery.id}:0`)!)
+    const end = toStep(game.pf.surfaces.get(`building:${secondGallery.id}:0`)!)
+    expect(await game.pf.findMovementPath(start, end)).toEqual([end])
+
+    const renderer = new StoneWallRenderer(game, player)
+    renderer.init()
+    await first.blueprint.buildingModel.ready
+    renderer.render({ elapsedTime: 0, deltaTime: 0 }, new PerspectiveCamera())
+    renderer.group.updateMatrixWorld(true)
+    const ts = config.renderer.tileSize
+    const ray = new Raycaster(new Vector3(12.5 * ts, 1, 0), new Vector3(0, -1, 0))
+    const deck = galleryHeight(ActorType.StoneGallery)
+    const grade = (game.world.getTile(first.position).height + game.world.getTile(second.position).height) / 2
+    for (const z of [11.67, 12, 12.33]) {
+        ray.ray.origin.z = z * ts
+        expect(ray.intersectObjects(renderer.getSolidMeshes(), false)[0]?.point.y)
+            .toBeCloseTo((deck + grade + 0.7) * ts, 3)
+    }
+    renderer.destroy()
+})
+
+test.each([1, -1])('keeps the deck clear between two runs of diagonal battlements (%i)', async (dz) => {
+    const { game, player } = fixture()
+    const galleries = Array.from({ length: 5 }, (_, index) => {
+        const x = 10 + index
+        const z = 12 + index * dz
+        game.spawnActor(StoneWallActor, player, [x + 1, z])
+        game.spawnActor(StoneWallActor, player, [x, z + dz])
+        return game.spawnActor(StoneGalleryActor, player, [x, z])!
+    })
+    const steps = galleries.map(({ id }) =>
+        toStep(game.pf.surfaces.get(`building:${id}:0`)!),
+    )
+    expect(await game.pf.findMovementPath(steps[0]!, steps.at(-1)!)).toEqual(steps.slice(1))
+
+    const wall = new StoneWallRenderer(game, player)
+    const gallery = new StoneGalleryRenderer(game, player)
+    wall.init()
+    gallery.init()
+    await Promise.resolve()
+    const clock = { elapsedTime: 0, deltaTime: 0 }
+    const camera = new PerspectiveCamera()
+    for (const renderer of [wall, gallery]) {
+        renderer.render(clock, camera)
+        renderer.group.updateMatrixWorld(true)
+    }
+
+    const ts = config.renderer.tileSize
+    const deck = galleryHeight(ActorType.StoneGallery) * ts
+    const ray = new Raycaster(new Vector3(0, 1, 0), new Vector3(0, -1, 0))
+    const meshes = [...wall.getSolidMeshes(), ...gallery.getSolidMeshes()]
+    const heightAt = (x: number, z: number) => {
+        ray.ray.origin.set(x * ts, 1, z * ts)
+        return ray.intersectObjects(meshes, false)[0]?.point.y ?? 0
+    }
+    for (const along of [0.5, 1.5, 2.5, 3.5]) {
+        expect(heightAt(10 + along, 12 + along * dz)).toBeCloseTo(deck, 3)
+    }
+    expect(heightAt(12.5, 12 + 1.5 * dz)).toBeGreaterThan(deck)
+    expect(heightAt(11.5, 12 + 2.5 * dz)).toBeGreaterThan(deck)
+
+    camera.position.y = 120 * ts
+    for (const renderer of [wall, gallery]) {
+        renderer.render(clock, camera)
+        renderer.group.updateMatrixWorld(true)
+    }
+    const distantMeshes = [...wall.getSolidMeshes(), ...gallery.getSolidMeshes()]
+    ray.ray.origin.set(11.5 * ts, 1, (12 + 1.5 * dz) * ts)
+    expect(ray.intersectObjects(distantMeshes, false)[0]?.point.y).toBeCloseTo(deck, 3)
+    wall.destroy()
+    gallery.destroy()
+})
+
 test('a double stone wall has a filled crown and flush sides between its posts', async () => {
     const { game, player } = fixture()
     for (const [x, z] of [[12, 12], [13, 12], [12, 13], [13, 13], [14, 13], [14, 14]] as const) {
@@ -410,7 +497,7 @@ test('a double stone wall has a filled crown and flush sides between its posts',
     renderer.destroy()
 })
 
-test('stone stairs reach the gallery at the height and width of the wall coping', async () => {
+test('stone stairs reach the gallery half a step below the wall coping', async () => {
     const { game, player } = fixture()
     const stairs = game.spawnActor(StoneGalleryStairsActor, player, [12, 15])!
     const gallery = game.spawnActor(StoneGalleryActor, player, [12, 12])!
@@ -419,7 +506,7 @@ test('stone stairs reach the gallery at the height and width of the wall coping'
     const deck = game.pf.surfaces.get(`building:${gallery.id}:0`)!
     const landing = game.pf.surfaces.get(`building:${stairs.id}:3`)!
 
-    expect(landing.height).toBe(deck.height)
+    expect(landing.height).toBeCloseTo(deck.height * (23 / 24))
     expect(game.pf.canStep([11, 16], [12, 16])).toBe(false)
     expect((await human.setPathTo(toStep(deck)))?.map(({ x, y }) => [x, y])).toEqual(
         [16, 15, 14, 13, 12].map((y) => [12, y]),
@@ -439,6 +526,68 @@ test('stone stairs reach the gallery at the height and width of the wall coping'
     expect(Game.fromJSON(game.toJSON()).getActorById(stairs.id)).toBeInstanceOf(
         StoneGalleryStairsActor,
     )
+})
+
+test.each([
+    ['timber', GalleryStairsActor, GalleryActor],
+    ['stone', StoneGalleryStairsActor, StoneGalleryActor],
+] as const)(
+    '%s stairs still meet the gallery when built on slightly higher terrain',
+    async (_material, Stair, Gallery) => {
+        const { game, player } = fixture()
+        const gallery = game.spawnActor(Gallery, player, [12, 12])!
+        game.world.getTile([12, 15]).height = 0.1
+        const stairs = game.spawnActor(Stair, player, [12, 15])!
+        const landing = game.pf.surfaces.get(`building:${stairs.id}:3`)!
+        const deck = game.pf.surfaces.get(`building:${gallery.id}:0`)!
+        expect(landing.height).toBeLessThan(deck.height)
+        expect(game.pf.canMove(toStep(landing), toStep(deck))).toBe(true)
+
+        const { model, promise } = stairs.blueprint.getPlaceholder()
+        await promise
+        model.updateMatrixWorld(true)
+        const ts = config.renderer.tileSize
+        const ground = game.world.getTile(stairs.position).height
+        const ray = new Raycaster(new Vector3(0, 5 * ts, -2.35 * ts), new Vector3(0, -1, 0))
+        expect(ray.intersectObject(model)[0]?.point.y).toBeCloseTo(
+            (landing.height - ground) * ts,
+            6,
+        )
+    },
+)
+
+test.each([0, 1, 2, 3])('spiral stairs fit four tiles and remain walkable at rotation %i', async (rotation) => {
+    const { game, player } = fixture()
+    const stairs = game.spawnActor(TimberSpiralStairsActor, player, [12, 12], rotation)!
+    const stairSurfaces = [...game.pf.surfaces.all()]
+    const entry = stairSurfaces[0]!
+    const exit = stairSurfaces.at(-1)!
+    const ground = entry.ground[0]!
+    const gallery = game.spawnActor(StoneGalleryActor, player, exit.joins![0]!)!
+    const target = toStep(game.pf.surfaces.get(`building:${gallery.id}:0`)!)
+    const human = game.spawnActor(HumanActor, player, ground)!
+
+    expect(new Set(stairSurfaces.map((surface) => surface.position.join(','))).size).toBe(4)
+    for (const { position, center } of stairSurfaces) {
+        expect(game.world.getTile(position).buildingId).toBe(stairs.id)
+        expect(center!.map(Math.round)).toEqual(position)
+    }
+    // The top tread returns to the entry tile, with every flight and landing in between.
+    expect(exit.position).toEqual(entry.position)
+    expect(game.pf.canMove(toStep(entry), toStep(exit))).toBe(false)
+    expect(await human.setPathTo(target)).toEqual([...stairSurfaces.map(toStep), target])
+    while (human.hasPath()) human.move()
+    expect(human.standingPosition).toEqual(target)
+
+    const loaded = Game.fromJSON(game.toJSON())
+    const restored = loaded.getActorById(human.id) as HumanActor
+    expect(loaded.getActorById(stairs.id)).toBeInstanceOf(TimberSpiralStairsActor)
+    expect(await restored.setPathTo(ground)).toEqual([
+        ...stairSurfaces.toReversed().map(toStep),
+        { x: ground[0], y: ground[1] },
+    ])
+    while (restored.hasPath()) restored.move()
+    expect(restored.standingPosition).toEqual({ x: ground[0], y: ground[1], surface: undefined })
 })
 
 test('diagonal galleries cannot join across a rise taller than a step', async () => {

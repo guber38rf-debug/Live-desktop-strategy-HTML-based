@@ -1,4 +1,5 @@
 import { config } from '+config'
+import { rotationIndexToDeg } from '+helpers/math'
 
 import Stats from 'stats.js'
 import {
@@ -31,6 +32,11 @@ import {
     type OcclusionTarget,
     updateOcclusionDither,
 } from './renderer/lib/occlusionDither'
+import {
+    MoveIndicatorRenderer,
+    type MoveIndicatorTarget,
+    type MoveIndicatorVariant,
+} from './renderer/MoveIndicatorRenderer'
 import { ProjectileRenderer } from './renderer/ProjectileRenderer'
 import { SelectionPortraitRenderer } from './renderer/SelectionPortraitRenderer'
 import { StandingSurfaceRenderer } from './renderer/StandingSurfaceRenderer'
@@ -72,6 +78,7 @@ export class Renderer {
 
     private clock = new Timer()
     private standingSurfaceRenderer?: StandingSurfaceRenderer
+    private moveIndicatorRenderer?: MoveIndicatorRenderer
     private ground: GroundRenderer
     private environment: EnvironmentRenderer
     private water: WaterRenderer
@@ -247,6 +254,13 @@ export class Renderer {
         return this.standingSurfaceRenderer?.pick(raycaster)
     }
 
+    public showMoveIndicator(
+        targets: readonly MoveIndicatorTarget[],
+        variant: MoveIndicatorVariant = 'ground',
+    ) {
+        this.moveIndicatorRenderer?.spawn(targets, variant)
+    }
+
     public getStandingSurfaceHit(raycaster: Raycaster) {
         const buildings = this.actorRendererList.flatMap((renderer) =>
             renderer.getSolidMeshes(),
@@ -345,6 +359,8 @@ export class Renderer {
                 this.game.pf.surfaces,
             )
             this.addBasicRenderer(this.standingSurfaceRenderer)
+            this.moveIndicatorRenderer = new MoveIndicatorRenderer(this.game)
+            this.addBasicRenderer(this.moveIndicatorRenderer)
         }
         this.addBasicRenderer(this.environment, false)
         this.addBasicRenderer(this.water, false)
@@ -430,18 +446,29 @@ export class Renderer {
         this.rtsCamera.render(clockInfo)
         this.basicRendererList.forEach((renderer) => renderer.render(clockInfo))
         this.updateOcclusionDitherTargets()
-        const [actor] = this.player.selectedActors
-        if (this.portrait && actor && this.player.selectedActors.length === 1) {
-            const source = this.actorRendererList
-                .find((renderer) => renderer.actorType === actor.type)
-                ?.getPortraitModel(actor)
+        const { selectedActors, selectedBuilding, constructionBuilders } = this.player
+        const [actor] = selectedActors
+        const building =
+            this.portrait &&
+            constructionBuilders.some((builder) => selectedActors.includes(builder))
+                ? selectedBuilding
+                : undefined
+        const subject = building ?? (selectedActors.length === 1 ? actor : undefined)
+        if (this.portrait && subject) {
+            const source =
+                !building && actor
+                    ? this.actorRendererList
+                          .find((renderer) => renderer.actorType === actor.type)
+                          ?.getPortraitModel(actor)
+                    : undefined
             this.portrait.render(
-                actor,
+                subject,
                 source,
                 this.gpu,
                 this.scene,
                 this.environment.portraitSun,
                 this.environment.ambient,
+                building ? rotationIndexToDeg(this.player.selectedBuildingRotation) : 0,
             )
         }
         this.updatePostProcessing()

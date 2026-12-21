@@ -776,7 +776,10 @@ export class Game {
         const { surfaces } = this.pf
         for (const unit of this.actors.filter(isWalkableActor)) {
             const oldSurface = unit.surface
-            if (oldSurface && surfaces.height(unit.standingPosition) === undefined) {
+            const lostSurface =
+                oldSurface !== undefined &&
+                surfaces.height(unit.standingPosition) === undefined
+            if (lostSurface) {
                 unit.surface = undefined
                 unit.cancelPath()
             } else if (
@@ -791,7 +794,11 @@ export class Game {
                 this.world.hasTile(unit.position)?.type === TileType.Step ||
                 oldSurface?.startsWith('cliff:') ||
                 oldSurface?.startsWith('cliff-face:')
-            if (onCliff && !unit.surface && !this.pf.canStandOnGround(unit.position)) {
+            if (
+                (onCliff || lostSurface) &&
+                !unit.surface &&
+                !this.pf.canStandOnGround(unit.position)
+            ) {
                 unit.position = this.pf.findNearestGround(unit.position) ?? unit.position
                 unit.cancelPath()
             }

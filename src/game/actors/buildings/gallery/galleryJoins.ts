@@ -12,13 +12,11 @@ import {
 } from '../walls/stoneFootingJoins'
 import { type WallLink } from '../walls/wallLinks'
 import {
-    stoneWallBodyBottom,
     stoneDeckSurface,
     stoneWallBodyTop,
     stoneWallCopingTop,
     stoneWallCopingWidth,
-    stoneWallMasonry,
-    stoneWallSpanWidth,
+    stoneWallLinkPieces,
     stoneWallWidth,
 } from '../walls/wallLinkModels'
 
@@ -80,7 +78,6 @@ const deckMesh = (material: MeshStandardMaterial) => ({
 })
 const timberDeckMeshes = boards.map(deckMesh)
 const stoneDeck = deckMesh(stoneDeckSurface)
-const stoneBase = deckMesh(stoneWallMasonry)
 
 const timberInfill = { ...timberDeckMeshes[1]!, geometry: footingJoinGeometry }
 
@@ -105,7 +102,7 @@ export function galleryJoinKind(
     const mixed = isGalleryType(type) && isGalleryType(neighborType) && type !== neighborType
     if (dx && dz && isGalleryType(neighborType)) {
         const hasRoute = links.some((side) =>
-            (mixed ? isGalleryType(side.neighborType) : side.neighborType === type) &&
+            (side.neighborType === type || (mixed && isGalleryType(side.neighborType))) &&
             ((side.dx === dx && side.dz === 0) || (side.dx === 0 && side.dz === dz)) &&
             Math.max(0, rise, side.rise) - Math.min(0, rise, side.rise) <= MAX_STEP_HEIGHT,
         )
@@ -150,19 +147,7 @@ export function galleryLinkPieces(
         return [{ mesh: timberDeckMeshes[1]!, matrix: matrix.premultiply(direction) }]
     }
     if (stone && neighborType === ActorType.StoneGallery) {
-        const height = stoneWallBodyTop - stoneWallBodyBottom
-        const base = new Matrix4().makeScale(run, height, stoneWallSpanWidth)
-        base.elements[1] = rise
-        base.setPosition(run / 2, stoneWallBodyBottom + (height + rise) / 2, 0)
-        // Shear the coping with the masonry so its ends meet the tile caps at the same grade.
-        const coping = base.clone()
-        coping.elements[5] = thickness - 0.001
-        coping.elements[10] = deckWidth - 0.002
-        coping.elements[13] = stoneWallBodyTop + (thickness + rise - 0.001) / 2
-        return [
-            { mesh: stoneBase, matrix: base.premultiply(direction) },
-            { mesh: stoneDeck, matrix: coping.premultiply(direction) },
-        ]
+        return stoneWallLinkPieces({ dx, dz, rise })
     }
     const pieces: BuildingPrimitive[] = []
     // Level cardinal decks already share an edge. A diagonal needs decking across

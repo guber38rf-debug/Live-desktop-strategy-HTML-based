@@ -10,6 +10,7 @@ import { SelectionDiv } from '+game/player/interaction/methods/lib/SelectionDiv'
 import { Player } from '+game/player/types'
 import { ProfessionType } from '+game/professions/types'
 import { type Renderer } from '+game/Renderer'
+import { type MoveIndicatorTarget } from '+game/renderer/MoveIndicatorRenderer'
 import { ActorType } from '+game/types'
 
 import { first, uniq, xor } from 'lodash'
@@ -289,10 +290,26 @@ export class SelectInteractions {
                     destinations.push(next)
                 }
             }
+            const indicatorTargets: MoveIndicatorTarget[] = []
             walkableActors.forEach((actor, index) => {
                 const destination = destinations[index]
-                if (destination) actor.orderMoveTo(destination)
+                if (!destination) return
+                actor.orderMoveTo(destination)
+                const destinationHeight = surfaces.height(destination)
+                if (destinationHeight === undefined) return
+                const spot = destination.surface
+                    ? surfaces.get(destination.surface)
+                    : undefined
+                indicatorTargets.push({
+                    x: destination.x,
+                    y: destination.y,
+                    height: destinationHeight,
+                    halfWidth: spot?.halfWidth,
+                })
             })
+            if (indicatorTargets.length) {
+                this.renderer.showMoveIndicator?.(indicatorTargets, 'surface')
+            }
             return
         }
 
@@ -334,10 +351,20 @@ export class SelectInteractions {
             return this.game.world.getTile(position).canWalk
         })
 
+        const indicatorTargets: MoveIndicatorTarget[] = []
         walkableActors.forEach((actor, index) => {
             const newPosition = positions[index]
-            if (newPosition) actor.orderMoveTo(newPosition)
+            if (!newPosition) return
+            actor.orderMoveTo(newPosition)
+            indicatorTargets.push({
+                x: newPosition[0],
+                y: newPosition[1],
+                height: this.game.world.getTile(newPosition).height,
+            })
         })
+        if (indicatorTargets.length) {
+            this.renderer.showMoveIndicator?.(indicatorTargets, 'ground')
+        }
     }
 
     private handleDoubleClick = () => {

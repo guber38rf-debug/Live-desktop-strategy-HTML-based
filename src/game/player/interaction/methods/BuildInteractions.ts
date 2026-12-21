@@ -1,7 +1,6 @@
 import { actorByType } from '+game/actors'
 import { isConstructionType } from '+game/actors/buildings/construction/costs'
 import {
-    findGalleryLinks,
     galleryAngle,
     galleryHeight,
     galleryJoinKind,
@@ -12,11 +11,17 @@ import {
     palisadeLinkPieces,
     stakewallBlueprint,
 } from '+game/actors/buildings/stakewall/StakewallBlueprint'
+import { stoneWallBlueprint } from '+game/actors/buildings/stoneWall/StoneWallBlueprint'
+import { stoneWallParapetPieces } from '+game/actors/buildings/stoneWall/stoneWallParapet'
+import {
+    lineConnections,
+    supportsLinePlacement,
+} from '+game/actors/buildings/walls/linePlacement'
 import { stoneWallLinkPieces } from '+game/actors/buildings/walls/wallLinkModels'
 import {
     findMixedPalisadeLinks,
-    findWallLinks,
     ownsWallLink,
+    stoneLinkCrossesGallery,
     wallTileKey,
 } from '+game/actors/buildings/walls/wallLinks'
 import { isBuildingActor } from '+game/actors/helpers'
@@ -39,19 +44,6 @@ interface Preview {
     root: Object3D
     seed?: number
 }
-
-const lineConnections = {
-    [ActorType.Stakewall]: findWallLinks,
-    [ActorType.StoneWall]: findWallLinks,
-    [ActorType.Gallery]: findGalleryLinks,
-    [ActorType.StoneGallery]: findGalleryLinks,
-}
-
-const supportsLinePlacement = (type?: ActorType): type is keyof typeof lineConnections =>
-    type === ActorType.Stakewall ||
-    type === ActorType.StoneWall ||
-    type === ActorType.Gallery ||
-    type === ActorType.StoneGallery
 
 export class BuildInteractions {
     private finder: RaycastFinder
@@ -144,7 +136,9 @@ export class BuildInteractions {
         if (!blueprint) return
 
         const seed = type === ActorType.Stakewall ? randomSeed() : undefined
-        const { model, promise } = blueprint.getPlaceholder(seed)
+        const { model, promise } = type === ActorType.StoneWall
+            ? stoneWallBlueprint.buildingModel.createModel()
+            : blueprint.getPlaceholder(seed)
         const root = new Object3D()
         root.userData.valid = valid
         root.rotation.y = rotationIndexToDeg(this.player.selectedBuildingRotation)
@@ -325,7 +319,9 @@ export class BuildInteractions {
                 position,
                 tile.height + (gallery ? galleryHeight(type) : 0),
                 neighborHeight,
-                () => true,
+                (neighbor) =>
+                    type !== ActorType.StoneWall ||
+                    !stoneLinkCrossesGallery(position, neighbor, wallAt),
             )
             const mixedLinks = findMixedPalisadeLinks(type, position, tile.height, wallAt)
             const galleryLinks = gallery
@@ -343,7 +339,7 @@ export class BuildInteractions {
                         rotationIndexToDeg(this.player.selectedBuildingRotation)
                 }
             }
-            if (!links.length && !mixedLinks.length) continue
+            if (!links.length && !mixedLinks.length && type !== ActorType.StoneWall) continue
 
             const origin = new Object3D()
             updateObjectPosition(
@@ -370,6 +366,9 @@ export class BuildInteractions {
                     : stoneWallLinkPieces(link)
             })
             pieces.push(...mixedLinks.flatMap((link) => palisadeLinkPieces(link)))
+            if (type === ActorType.StoneWall) {
+                pieces.push(...stoneWallParapetPieces(links, this.player.selectedBuildingRotation))
+            }
             for (const { mesh, matrix } of pieces) {
                 const piece = new Mesh(mesh.geometry, material)
                 piece.matrixAutoUpdate = false

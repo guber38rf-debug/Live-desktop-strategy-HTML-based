@@ -5,6 +5,10 @@ import type { Game } from '+game/Game'
 import { HumanPlayer } from '+game/player/HumanPlayer'
 import type { ControlHints } from '+game/player/interaction/ControlHints'
 import type { Renderer } from '+game/Renderer'
+import type {
+    MoveIndicatorTarget,
+    MoveIndicatorVariant,
+} from '+game/renderer/MoveIndicatorRenderer'
 
 import { expect, test } from 'bun:test'
 import { BoxGeometry, Mesh, PerspectiveCamera } from 'three'
@@ -157,4 +161,158 @@ test('picks the unit under a click despite repeated small pointer moves', () => 
 
         expect(player.selectedActors).toEqual([unit])
     })
+})
+
+test('shows a ground move indicator when right-clicking a walkable tile', () => {
+    const canvas = document.createElement('canvas')
+    document.body.appendChild(canvas)
+    const calls: {
+        targets: readonly MoveIndicatorTarget[]
+        variant: MoveIndicatorVariant
+    }[] = []
+    const tile = { canWalk: true, height: 1.5 }
+    const game = {
+        world: {
+            getRealSize: () => [10, 10],
+            hasTile: () => tile,
+            getTile: () => tile,
+        },
+        pf: {
+            findMovementPath: async () => [],
+            surfaces: { all: () => [], get: () => undefined, height: () => undefined },
+        },
+    } as unknown as Game
+    const player = new HumanPlayer()
+    const unit = new HumanActor(game, player)
+    player.selectActors([unit])
+
+    const camera = new PerspectiveCamera(60, window.innerWidth / window.innerHeight)
+    camera.position.set(0, 10, 0)
+    camera.lookAt(0, 0, 0)
+    camera.updateMatrixWorld()
+
+    const renderer = {
+        canvas,
+        rtsCamera: { camera },
+        getInteractionObjectList: () => [],
+        pickStandingSurfaceMarker: () => undefined,
+        getStandingSurfaceHit: () => undefined,
+        groundDistance: () => 10,
+        showMoveIndicator: (
+            targets: readonly MoveIndicatorTarget[],
+            variant: MoveIndicatorVariant,
+        ) => {
+            calls.push({ targets, variant })
+        },
+    } as unknown as Renderer
+
+    const interactions = new SelectInteractions(game, renderer, player)
+    interactions.enable()
+
+    try {
+        canvas.dispatchEvent(
+            new PointerEvent('pointerdown', {
+                button: 2,
+                clientX: centerX,
+                clientY: centerY,
+                bubbles: true,
+            }),
+        )
+        document.dispatchEvent(
+            new PointerEvent('pointerup', {
+                button: 2,
+                clientX: centerX,
+                clientY: centerY,
+                bubbles: true,
+            }),
+        )
+
+        expect(calls).toHaveLength(1)
+        expect(calls[0]!.variant).toBe('ground')
+        expect(calls[0]!.targets).toEqual([{ x: 50, y: 50, height: 1.5 }])
+    } finally {
+        interactions.disable()
+        canvas.remove()
+    }
+})
+
+test('shows a surface move indicator when right-clicking a raised standing surface', () => {
+    const canvas = document.createElement('canvas')
+    document.body.appendChild(canvas)
+    const calls: {
+        targets: readonly MoveIndicatorTarget[]
+        variant: MoveIndicatorVariant
+    }[] = []
+    const spot = {
+        id: 'wall:1',
+        position: [12, 14] as [number, number],
+        height: 3.3,
+        halfWidth: 0.45,
+        ground: [],
+        links: [],
+    }
+    const game = {
+        world: { getRealSize: () => [10, 10] },
+        pf: {
+            findMovementPath: async () => [],
+            surfaces: {
+                all: () => [spot],
+                get: (id: string) => (id === spot.id ? spot : undefined),
+                height: (step: { surface?: string }) =>
+                    step.surface === spot.id ? spot.height : undefined,
+                neighbors: () => [],
+                canStep: () => false,
+            },
+        },
+    } as unknown as Game
+    const player = new HumanPlayer()
+    const unit = new HumanActor(game, player)
+    player.selectActors([unit])
+
+    const camera = new PerspectiveCamera(60, window.innerWidth / window.innerHeight)
+    const renderer = {
+        canvas,
+        rtsCamera: { camera },
+        getInteractionObjectList: () => [],
+        pickStandingSurfaceMarker: () => ({ x: 12, y: 14, surface: spot.id }),
+        getStandingSurfaceHit: () => undefined,
+        groundDistance: () => 20,
+        showMoveIndicator: (
+            targets: readonly MoveIndicatorTarget[],
+            variant: MoveIndicatorVariant,
+        ) => {
+            calls.push({ targets, variant })
+        },
+    } as unknown as Renderer
+
+    const interactions = new SelectInteractions(game, renderer, player)
+    interactions.enable()
+
+    try {
+        canvas.dispatchEvent(
+            new PointerEvent('pointerdown', {
+                button: 2,
+                clientX: centerX,
+                clientY: centerY,
+                bubbles: true,
+            }),
+        )
+        document.dispatchEvent(
+            new PointerEvent('pointerup', {
+                button: 2,
+                clientX: centerX,
+                clientY: centerY,
+                bubbles: true,
+            }),
+        )
+
+        expect(calls).toHaveLength(1)
+        expect(calls[0]!.variant).toBe('surface')
+        expect(calls[0]!.targets).toEqual([
+            { x: 12, y: 14, height: 3.3, halfWidth: 0.45 },
+        ])
+    } finally {
+        interactions.disable()
+        canvas.remove()
+    }
 })

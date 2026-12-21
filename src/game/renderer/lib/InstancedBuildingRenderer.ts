@@ -58,7 +58,7 @@ export abstract class InstancedBuildingRenderer<
                 .distanceTo(this.cameraPosition)
             const level = this.getLevel(distance, previous?.level ?? 0)
             const outlined = selected.has(actor)
-            const modelState = this.getModelState(actor)
+            const modelState = this.getModelState(actor, level)
             group.rotation.y = rotationIndexToDeg(actor.rotation)
             group.updateMatrix()
 
@@ -128,7 +128,7 @@ export abstract class InstancedBuildingRenderer<
         this.placements.clear()
     }
 
-    protected getModelState(_actor: TActor): State | undefined {
+    protected getModelState(_actor: TActor, _level: number): State | undefined {
         return undefined
     }
 

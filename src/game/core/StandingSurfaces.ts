@@ -7,12 +7,15 @@ export const MAX_STEP_HEIGHT = 1.1
 export interface StandingSurface {
     id: string
     position: Position
+    center?: Position
     height: number
     ground: Position[]
     links: string[]
     joins?: Position[]
     group?: string
     halfWidth?: number
+    halfDepth?: number
+    allowsJoin?: (neighbor: Position) => boolean
 }
 
 export class StandingSurfaces {
@@ -21,14 +24,18 @@ export class StandingSurfaces {
     private readonly entrances = new Map<string, StandingSurface[]>()
 
     private readonly joinPoints = new Map<string, Set<StandingSurface>>()
-    public revision = 0
+    private surfaceRevision = 0
+
+    public get revision() {
+        return this.surfaceRevision + this.world.tileRevision
+    }
 
     constructor(private readonly world: World) {}
 
     public replace(owner: string, surfaces: StandingSurface[]) {
         const previous = this.byOwner.get(owner)
         if (!previous && !surfaces.length) return
-        this.revision++
+        this.surfaceRevision++
         for (const surface of previous ?? []) {
             this.byId.delete(surface.id)
             if (surface.joins?.length) {
@@ -123,6 +130,17 @@ export class StandingSurfaces {
         return !!surface.joins?.some(([joinX, joinY]) => x === joinX && y === joinY)
     }
 
+    public *approachesFrom(position: Position, target: Position) {
+        for (const surface of this.joinPoints.get(position.join(',')) ?? []) {
+            if (
+                this.joinsAt(surface, target) &&
+                surface.allowsJoin?.(target) !== false
+            ) {
+                yield surface
+            }
+        }
+    }
+
     private canJoin(first: StandingSurface, second: StandingSurface) {
         const dx = Math.abs(first.position[0] - second.position[0])
         const dy = Math.abs(first.position[1] - second.position[1])
@@ -132,7 +150,9 @@ export class StandingSurfaces {
             dx + dy > 0 &&
             Math.abs(first.height - second.height) <= MAX_STEP_HEIGHT &&
             this.joinsAt(first, second.position) &&
-            this.joinsAt(second, first.position)
+            this.joinsAt(second, first.position) &&
+            first.allowsJoin?.(second.position) !== false &&
+            second.allowsJoin?.(first.position) !== false
         )
     }
 

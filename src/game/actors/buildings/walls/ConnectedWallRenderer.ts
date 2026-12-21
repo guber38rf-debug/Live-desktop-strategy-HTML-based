@@ -18,6 +18,7 @@ export abstract class ConnectedWallRenderer<
         {
             revision: number
             tileRevision: number
+            level: number
             rotation: number
             modelAngle: number
             state: string
@@ -33,7 +34,11 @@ export abstract class ConnectedWallRenderer<
         return []
     }
 
-    protected extraWallPieces(_actor: TActor): BuildingPrimitive[] {
+    protected allowsWallLink(_actor: TActor, _neighbor: Position) {
+        return true
+    }
+
+    protected extraWallPieces(_actor: TActor, _neighbors: readonly WallLink[], _level: number): BuildingPrimitive[] {
         return []
     }
 
@@ -60,17 +65,19 @@ export abstract class ConnectedWallRenderer<
         this.revision++
     }
 
-    protected getModelState(actor: TActor) {
+    protected getModelState(actor: TActor, level: number) {
         const cached = this.links.get(actor)
         const { tileRevision } = this.game.world
         if (
             cached?.revision === this.revision &&
             cached.tileRevision === tileRevision &&
+            cached.level === level &&
             cached.rotation === actor.rotation
         ) {
             return cached.state
         }
 
+        const [x, z] = actor.position
         const heightAt = (position: Position) => this.game.world.getTile(position).height
         const neighbors = findWallLinks(
             actor.position,
@@ -80,8 +87,7 @@ export abstract class ConnectedWallRenderer<
                 return neighbor?.player === actor.player ? heightAt(position) : undefined
             },
             () => true,
-        )
-        const [x, z] = actor.position
+        ).filter(({ dx, dz }) => this.allowsWallLink(actor, [x + dx, z + dz]))
         const links = [
             ...neighbors.filter(({ dx, dz }) =>
                 ownsWallLink(actor.position, [x + dx, z + dz]),
@@ -89,7 +95,7 @@ export abstract class ConnectedWallRenderer<
             ...this.extraWallLinks(actor),
         ]
         const modelAngle = this.wallModelAngle(neighbors)
-        const extraPieces = this.extraWallPieces(actor)
+        const extraPieces = this.extraWallPieces(actor, neighbors, level)
         const state = [
             actor.rotation,
             modelAngle,
@@ -99,6 +105,7 @@ export abstract class ConnectedWallRenderer<
         this.links.set(actor, {
             revision: this.revision,
             tileRevision,
+            level,
             rotation: actor.rotation,
             modelAngle,
             state,

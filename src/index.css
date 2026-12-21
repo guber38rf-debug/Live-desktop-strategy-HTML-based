@@ -52,8 +52,13 @@
     }
 
     .game-build-picker {
-        @apply pointer-events-auto max-h-[60dvh] w-[min(520px,calc(100vw-24px))] min-w-0 flex-col overflow-x-hidden overflow-y-auto;
+        @apply pointer-events-auto max-h-[60dvh] w-[min(600px,calc(100vw-24px))] min-w-0 flex-col overflow-x-hidden overflow-y-auto;
         box-sizing: border-box;
+    }
+
+    .game-build-grid {
+        @apply grid gap-2;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 102px), 1fr));
     }
 
     .game-actor-details > :not(canvas) {

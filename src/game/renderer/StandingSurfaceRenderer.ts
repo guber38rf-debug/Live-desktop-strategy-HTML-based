@@ -50,10 +50,15 @@ export class StandingSurfaceRenderer extends BasicRenderer {
         markers.visible = visible
         const tileSize = config.renderer.tileSize
         const transform = new Object3D()
-        surfaces.forEach(({ position: [x, y], height, halfWidth }, index) => {
+        surfaces.forEach(({ position, center, height, halfWidth, halfDepth }, index) => {
+            const [x, y] = center ?? position
             const size = (halfWidth ?? 0.49) * 2 * tileSize
             transform.position.set(x * tileSize, height * tileSize, y * tileSize)
-            transform.scale.set(size, 1, size)
+            transform.scale.set(
+                size,
+                1,
+                halfDepth === undefined ? size : halfDepth * 2 * tileSize,
+            )
             transform.updateMatrix()
             markers.setMatrixAt(index, transform.matrix)
         })

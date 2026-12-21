@@ -8,6 +8,7 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "format": "prettier --write 'src/**/*.{ts,tsx}'",
+    "thumbnails": "bun scripts/generate-actor-thumbnails.mjs",
     "test": "bun test --isolate",
     "coverage": "bun test --isolate --coverage",
     "ts": "tsc --noEmit",

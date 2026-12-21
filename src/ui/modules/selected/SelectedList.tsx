@@ -4,9 +4,9 @@ import {
     type ConstructionType,
     isConstructionType,
 } from '+game/actors/buildings/construction/costs'
+import { GateActor } from '+game/actors/buildings/gate/GateActor'
 import type { GuildhallActor } from '+game/actors/buildings/guildhall/GuildhallActor'
 import type { HunterHutActor } from '+game/actors/buildings/hunterHut/HunterHutActor'
-import { GateActor } from '+game/actors/buildings/gate/GateActor'
 import {
     hasWoodStorage,
     isGuildhallActor,
@@ -23,6 +23,7 @@ import type { Renderer } from '+game/Renderer'
 import { ActorType, actorTypesByCategory } from '+game/types'
 import { Button } from '+ui/components/base/Button'
 import { ActorIcon } from '+ui/components/icons/ActorIcon'
+import { ActorThumbnail } from '+ui/components/icons/ActorThumbnail'
 
 import { groupBy } from 'lodash'
 import { Axe, DoorClosed, DoorOpen, Hammer, X } from 'lucide-react'
@@ -87,8 +88,46 @@ export const SelectedList = ({ humanPlayer, renderer }: SelectedListProps) => {
     const singleActor = selectedActors.length === 1 ? selectedActors[0] : undefined
     const [showBuildPicker, setShowBuildPicker] = useState(false)
     const [showGroupBuildPicker, setShowGroupBuildPicker] = useState(false)
+    const subscribePlacement = useCallback(
+        (refresh: () => void) =>
+            humanPlayer.emitter.on(['selectBuilding', 'unselectBuilding'], refresh),
+        [humanPlayer],
+    )
+    const placing = useSyncExternalStore(subscribePlacement, () =>
+        humanPlayer.constructionBuilders.some((builder) =>
+            selectedActors.includes(builder),
+        )
+            ? humanPlayer.selectedBuilding
+            : undefined,
+    )
 
     if (!selectedActors.length) return null
+
+    const showingPicker = singleActor ? showBuildPicker : showGroupBuildPicker
+    if (!showingPicker && placing && isConstructionType(placing)) {
+        return (
+            <div
+                className="game-actor-details"
+                key="construction-placement"
+                style={{
+                    minHeight: 108,
+                    paddingLeft: renderer ? 152 : 16,
+                    overflow: 'visible',
+                }}
+            >
+                {renderer && <SelectionPortrait renderer={renderer} />}
+                <strong className="min-w-0">{buildingName(placing)}</strong>
+                <BuildControls
+                    humans={selectedHumans}
+                    player={humanPlayer}
+                    showPicker={false}
+                    setShowPicker={
+                        singleActor ? setShowBuildPicker : setShowGroupBuildPicker
+                    }
+                />
+            </div>
+        )
+    }
 
     if (singleActor) {
         const canBuild =
@@ -169,7 +208,10 @@ export const SelectedList = ({ humanPlayer, renderer }: SelectedListProps) => {
 
     if (showGroupBuildPicker) {
         return (
-            <div className="game-actor-details game-build-picker" key="group-build-picker">
+            <div
+                className="game-actor-details game-build-picker"
+                key="group-build-picker"
+            >
                 <BuildControls
                     humans={selectedHumans}
                     player={humanPlayer}
@@ -281,11 +323,14 @@ const buildSections = Object.entries(actorTypesByCategory)
 
 function buildingName(type: ConstructionType) {
     if (type === ActorType.StoneWall) return 'Stone Wall'
+    if (type === ActorType.StoneTower) return 'Stone Tower'
+    if (type === ActorType.LargeStoneTower) return 'Large Stone Tower'
     if (type === ActorType.StoneGate) return 'Stone Gate'
     if (type === ActorType.TimberGate) return 'Timber Gate'
     if (type === ActorType.Gallery) return 'Timber Gallery'
     if (type === ActorType.StoneGallery) return 'Stone Gallery'
     if (type === ActorType.GalleryStairs) return 'Timber Stairs'
+    if (type === ActorType.TimberSpiralStairs) return 'Timber Spiral Stairs'
     if (type === ActorType.StoneGalleryStairs) return 'Stone Stairs'
     return type === ActorType.WoodCamp ? 'Wood Camp' : type
 }
@@ -344,16 +389,6 @@ const BuildControls = ({
     showPicker: boolean
     setShowPicker: (show: boolean) => void
 }) => {
-    const subscribePlacement = useCallback(
-        (refresh: () => void) =>
-            player.emitter.on(['selectBuilding', 'unselectBuilding'], refresh),
-        [player],
-    )
-    const placing = useSyncExternalStore(subscribePlacement, () =>
-        humans.some((human) => player.constructionBuilders.includes(human))
-            ? player.selectedBuilding
-            : undefined,
-    )
     if (!humans.length) return null
     return (
         <div
@@ -370,13 +405,15 @@ const BuildControls = ({
                     />
                     {buildSections.map(({ label, options }) => (
                         <div key={label} className="flex w-full flex-col gap-2">
-                            <h3 className="m-0 text-sm font-semibold text-game-gold">{label}</h3>
-                            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                            <h3 className="m-0 text-sm font-semibold text-game-gold">
+                                {label}
+                            </h3>
+                            <div className="game-build-grid">
                                 {options.map((type) => (
                                     <Button
                                         key={type}
-                                        className="justify-start text-left [&>svg]:shrink-0"
-                                        icon={<ActorIcon type={type} />}
+                                        className="grid aspect-square min-h-0 min-w-0 box-border grid-cols-1 grid-rows-[minmax(0,1fr)_2.5em] justify-items-center gap-1 p-1 text-center text-xs leading-tight [&>span]:max-h-full"
+                                        icon={<ActorThumbnail type={type} />}
                                         label={buildingName(type)}
                                         onClick={() => {
                                             player.selectBuilding(type, humans)
@@ -396,9 +433,6 @@ const BuildControls = ({
                     label=""
                     onClick={() => setShowPicker(true)}
                 />
-            )}
-            {placing && isConstructionType(placing) && (
-                <span>{buildingName(placing)} · R to rotate · Esc to exit</span>
             )}
         </div>
     )

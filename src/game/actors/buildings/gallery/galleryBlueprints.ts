@@ -1,6 +1,6 @@
 import { type BuildingSurface } from '+game/core/buildingSurfaces'
 import { TIMBER_GALLERY_HEIGHT as deckHeight } from '+game/core/StandingSurfaces'
-import { BuildingModel } from '+game/renderer/lib/BuildingModel'
+import { type BuildingLevel, BuildingModel } from '+game/renderer/lib/BuildingModel'
 import { ActorType, type ActorBlueprint } from '+game/types'
 import { type TileCodeGrid } from '+game/world/tileCodes'
 
@@ -10,17 +10,22 @@ import { boards, brace, plank } from '../timberModel'
 import {
     stoneDeckSurface,
     stoneFootingGeometry,
+    stoneSilhouetteMesh,
     stoneWallBodyBottom,
     stoneWallCoping,
     stoneWallCopingWidth,
+    stoneWallLevels,
     stoneWallMasonry,
     stoneWallWidth,
 } from '../walls/wallLinkModels'
 import { galleryDeckThickness, galleryHeight, galleryJoinOffsets, stoneDeckThickness } from './galleryJoins'
+import { spiralStairModel } from './spiralStairModel'
 
 const deckTopCenter = deckHeight - galleryDeckThickness / 2
 const stairLength = 4
 const stairCenter = -0.5
+const stairStepCount = 12
+const stairHeight = (galleryTop: number) => galleryTop - galleryTop / stairStepCount / 2
 
 function galleryModel() {
     const model = new Group()
@@ -49,14 +54,13 @@ function stoneGalleryModel(height: number) {
     return model
 }
 
-function stairModel() {
+function stairModel(top: number) {
     const model = new Group()
-    const stepCount = 12
-    const treadDepth = stairLength / stepCount
+    const treadDepth = stairLength / stairStepCount
     const bottom = stairCenter + stairLength / 2
-    for (let step = 0; step < stepCount; step++) {
+    for (let step = 0; step < stairStepCount; step++) {
         const z = bottom - (step + 0.5) * treadDepth
-        const height = ((step + 1) * deckHeight) / stepCount
+        const height = ((step + 1) * top) / stairStepCount
         plank(
             model,
             0.94,
@@ -68,33 +72,32 @@ function stairModel() {
             boards[step % boards.length],
         )
     }
-    const slope = Math.atan2(deckHeight, stairLength)
+    const slope = Math.atan2(top, stairLength)
     for (const x of [-0.36, 0.36]) {
         plank(
             model,
             0.14,
             0.19,
-            Math.hypot(stairLength, deckHeight),
+            Math.hypot(stairLength, top),
             x,
-            deckHeight / 2 + 0.02,
+            top / 2 + 0.02,
             stairCenter,
         ).rotation.x = slope
         for (const z of [-2.34, stairCenter, 1.34]) {
-            const height = ((bottom - z) * deckHeight) / stairLength
+            const height = ((bottom - z) * top) / stairLength
             plank(model, 0.14, height, 0.14, x, height / 2 - 0.08, z)
         }
     }
     return model
 }
 
-function stoneStairModel(deckTop: number) {
+function stoneStairModel(landingTop: number) {
     const model = new Group()
-    const stepCount = 12
-    const treadDepth = stairLength / stepCount
+    const treadDepth = stairLength / stairStepCount
     const toe = stairCenter + stairLength / 2
-    for (let step = 0; step < stepCount; step++) {
+    for (let step = 0; step < stairStepCount; step++) {
         const z = toe - (step + 0.5) * treadDepth
-        const top = ((step + 1) * deckTop) / stepCount
+        const top = ((step + 1) * landingTop) / stairStepCount
         const baseHeight = top - stoneDeckThickness - stoneWallBodyBottom
         plank(
             model, stoneWallWidth, baseHeight, treadDepth,
@@ -113,8 +116,9 @@ function blueprint(
     grid: TileCodeGrid,
     standingSurfaces: BuildingSurface[],
     height = deckHeight,
+    levels?: readonly BuildingLevel[],
 ) {
-    const buildingModel = new BuildingModel(Promise.resolve(model))
+    const buildingModel = new BuildingModel(Promise.resolve(model), levels)
     return {
         buildingModel,
         standingSurfaces,
@@ -130,11 +134,16 @@ const gallerySurface = (height: number): BuildingSurface[] => [
 
 const stoneDeckHeight = galleryHeight(ActorType.StoneGallery)
 export const galleryBlueprint = blueprint(galleryModel(), [['🛖']], gallerySurface(deckHeight))
+const stoneGalleryNear = stoneGalleryModel(stoneDeckHeight)
+stoneGalleryNear.name = 'near'
+const stoneGalleryFar = new Group().add(stoneSilhouetteMesh(stoneWallCopingWidth, stoneDeckHeight))
+stoneGalleryFar.name = 'far'
 export const stoneGalleryBlueprint = blueprint(
-    stoneGalleryModel(stoneDeckHeight),
+    new Group().add(stoneGalleryNear, stoneGalleryFar),
     [['🧱']],
     gallerySurface(stoneDeckHeight),
     stoneDeckHeight,
+    stoneWallLevels,
 )
 
 function stairSurfaces(height: number): BuildingSurface[] {
@@ -156,14 +165,24 @@ function stairSurfaces(height: number): BuildingSurface[] {
     ]
 }
 
+const timberStairHeight = stairHeight(deckHeight)
+const stoneStairHeight = stairHeight(stoneDeckHeight)
 export const galleryStairsBlueprint = blueprint(
-    stairModel(),
+    stairModel(timberStairHeight),
     [['🛖'], ['🧱'], ['🧱'], ['🧱']],
-    stairSurfaces(deckHeight),
+    stairSurfaces(timberStairHeight),
+    timberStairHeight,
+)
+const spiralStairs = spiralStairModel(timberStairHeight)
+export const timberSpiralStairsBlueprint = blueprint(
+    spiralStairs.model,
+    [['🧱', '🧱'], ['🧱', '🧱']],
+    spiralStairs.standingSurfaces,
+    timberStairHeight,
 )
 export const stoneGalleryStairsBlueprint = blueprint(
-    stoneStairModel(stoneDeckHeight),
+    stoneStairModel(stoneStairHeight),
     [['🧱'], ['🧱'], ['🧱'], ['🧱']],
-    stairSurfaces(stoneDeckHeight),
-    stoneDeckHeight,
+    stairSurfaces(stoneStairHeight),
+    stoneStairHeight,
 )

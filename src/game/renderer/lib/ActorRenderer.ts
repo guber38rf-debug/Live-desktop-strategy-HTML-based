@@ -102,11 +102,15 @@ export abstract class ActorRenderer<TActor extends Actor> extends BasicRenderer 
         const interactionShape = this.createInteractionMesh(actor)
         group.add(interactionShape)
 
+        const surface =
+            isWalkableActor(actor) && actor.surface
+                ? this.game.pf.surfaces.get(actor.surface)
+                : undefined
         const height =
             isWalkableActor(actor) && actor.surface
                 ? (this.game.pf.surfaces.height(actor.standingPosition) ?? tile.height)
                 : tile.height
-        updateObjectPosition(group, actor.position, height)
+        updateObjectPosition(group, surface?.center ?? actor.position, height)
 
         group.rotation.y = rotationIndexToDeg(actor.rotation)
 

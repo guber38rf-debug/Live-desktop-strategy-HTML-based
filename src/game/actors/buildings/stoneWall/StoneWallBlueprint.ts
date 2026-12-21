@@ -7,15 +7,16 @@ import { BoxGeometry, Group, Mesh } from 'three'
 import {
     stoneDeckSurface,
     stoneFootingGeometry,
+    stoneSilhouetteMesh,
     stoneWallBodyBottom,
     stoneWallBodyTop,
-    stoneWallCoping,
     stoneWallCopingTop,
     stoneWallCopingWidth,
-    stoneWallHeight as height,
+    stoneWallLevels,
     stoneWallMasonry,
     stoneWallWidth,
 } from '../walls/wallLinkModels'
+import { stoneWallCrownTop, stoneWallParapetPieces } from './stoneWallParapet'
 
 function createStoneWallModel() {
     const group = new Group()
@@ -27,7 +28,9 @@ function createStoneWallModel() {
         footing = false,
     ) => {
         const depth = top - bottom
-        const geometry = footing ? stoneFootingGeometry(width, depth) : new BoxGeometry(width, depth, width)
+        const geometry = footing
+            ? stoneFootingGeometry(width, depth)
+            : new BoxGeometry(width, depth, width)
         const mesh = new Mesh(geometry, material)
         mesh.position.y = (top + bottom) / 2
         mesh.castShadow = mesh.receiveShadow = true
@@ -35,19 +38,39 @@ function createStoneWallModel() {
     }
 
     block(stoneWallWidth, stoneWallBodyBottom, stoneWallBodyTop, stoneWallMasonry, true)
-    block(stoneWallCopingWidth, stoneWallBodyTop, stoneWallCopingTop, stoneDeckSurface, true)
-    block(0.43, stoneWallBodyTop + 0.13, height - 0.11)
-    block(0.49, height - 0.11, height, stoneWallCoping)
+    block(
+        stoneWallCopingWidth,
+        stoneWallBodyTop,
+        stoneWallCopingTop,
+        stoneDeckSurface,
+        true,
+    )
     return group
 }
 
+const body = createStoneWallModel()
+const placeholder = body.clone()
+for (const { mesh, matrix } of stoneWallParapetPieces([], 0)) {
+    const piece = new Mesh(mesh.geometry, mesh.material)
+    piece.applyMatrix4(matrix)
+    piece.castShadow = piece.receiveShadow = true
+    placeholder.add(piece)
+}
+const preview = new BuildingModel(Promise.resolve(placeholder))
+body.name = 'near'
+const far = new Group().add(stoneSilhouetteMesh(stoneWallCopingWidth, stoneWallCrownTop))
+far.name = 'far'
+
 export const stoneWallBlueprint = {
-    height,
-    buildingModel: new BuildingModel(Promise.resolve(createStoneWallModel())),
+    height: stoneWallCrownTop,
+    buildingModel: new BuildingModel(
+        Promise.resolve(new Group().add(body, far)),
+        stoneWallLevels,
+    ),
     getGrid(): TileCodeGrid {
         return [['🧱']]
     },
     getPlaceholder() {
-        return this.buildingModel.createModel()
+        return preview.createModel()
     },
 } satisfies ActorBlueprint & { buildingModel: BuildingModel }

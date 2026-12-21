@@ -2,6 +2,7 @@ import { MAX_STEP_HEIGHT } from '+game/core/StandingSurfaces'
 import { ActorType, type Position } from '+game/types'
 
 export type WallLink = { dx: number; dz: number; rise: number }
+type WallNeighbor = { type: ActorType; height: number }
 
 const directions: readonly Position[] = [
     [1, 0],
@@ -50,6 +51,32 @@ export function findWallLinks(
 export const ownsWallLink = ([x, z]: Position, [endX, endZ]: Position) =>
     endZ > z || (endZ === z && endX > x)
 
+export function stoneLinkCrossesGallery(
+    [x, z]: Position,
+    [endX, endZ]: Position,
+    neighborAt: (position: Position) => WallNeighbor | undefined,
+) {
+    if (x === endX || z === endZ) return false
+    // Opposite diagonals of this square must not put a parapet across the walkway.
+    const first = neighborAt([x, endZ])
+    const second = neighborAt([endX, z])
+    if (
+        first?.type !== ActorType.StoneGallery ||
+        second?.type !== ActorType.StoneGallery ||
+        Math.abs(first.height - second.height) > MAX_STEP_HEIGHT
+    )
+        return false
+
+    const start = neighborAt([x, z])
+    const end = neighborAt([endX, endZ])
+    return (
+        !!start &&
+        !!end &&
+        Math.abs(first.height + second.height - start.height - end.height) <=
+            2 * MAX_STEP_HEIGHT
+    )
+}
+
 const isMasonryWall = (type: ActorType) =>
     type === ActorType.StoneWall || type === ActorType.StoneGallery
 
@@ -57,7 +84,7 @@ export function findMixedPalisadeLinks(
     type: ActorType,
     position: Position,
     height: number,
-    neighborAt: (position: Position) => { type: ActorType; height: number } | undefined,
+    neighborAt: (position: Position) => WallNeighbor | undefined,
 ) {
     const fromPalisade = type === ActorType.Stakewall
     if (!fromPalisade && !isMasonryWall(type)) return []

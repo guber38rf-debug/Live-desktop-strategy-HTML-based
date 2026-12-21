@@ -7,14 +7,16 @@ import { rotationIndexToDeg } from '+helpers/math'
 
 import { Matrix4, Vector3 } from 'three'
 
+import { stoneSilhouetteLinkPieces } from '../walls/wallLinkModels'
 import { ownsWallLink } from '../walls/wallLinks'
 import {
     galleryBlueprint,
     galleryStairsBlueprint,
     stoneGalleryBlueprint,
     stoneGalleryStairsBlueprint,
+    timberSpiralStairsBlueprint,
 } from './galleryBlueprints'
-import { galleryAngle, galleryJoinKind, galleryLinkPieces, isGalleryType, timberDeckJoinPiece, type GalleryConnection } from './galleryJoins'
+import { galleryAngle, galleryHeight, galleryJoinKind, galleryLinkPieces, isGalleryType, timberDeckJoinPiece, type GalleryConnection } from './galleryJoins'
 import { findStoneFootingJoins, findTimberDeckJoins, stoneFootingJoinPieces } from '../walls/stoneFootingJoins'
 
 export class GalleryActor extends BuildingActor {
@@ -30,6 +32,11 @@ export class StoneGalleryActor extends BuildingActor {
 export class GalleryStairsActor extends BuildingActor {
     public type = ActorType.GalleryStairs
     public blueprint = galleryStairsBlueprint
+}
+
+export class TimberSpiralStairsActor extends BuildingActor {
+    public type = ActorType.TimberSpiralStairs
+    public blueprint = timberSpiralStairsBlueprint
 }
 
 export class StoneGalleryStairsActor extends BuildingActor {
@@ -48,13 +55,14 @@ abstract class ConnectedGalleryRenderer<
         T,
         {
             angle: number
+            level: number
             links: GallerySpan[]
             wallJoins: ReturnType<typeof findStoneFootingJoins>
             state: string
         }
     >()
 
-    protected getModelState(actor: T) {
+    protected getModelState(actor: T, level: number) {
         const { surfaces } = this.game.pf
         const stone = actor.type === ActorType.StoneGallery
         const { tileRevision } = this.game.world
@@ -64,7 +72,7 @@ abstract class ConnectedGalleryRenderer<
             this.connections.clear()
         }
         const cached = this.connections.get(actor)
-        if (cached) return cached.state
+        if (cached?.level === level) return cached.state
 
         const deck = surfaces.get(buildingSurfaceId(actor, 0))
         const links = deck
@@ -85,13 +93,18 @@ abstract class ConnectedGalleryRenderer<
         const angle = galleryAngle(sameMaterial.length ? sameMaterial : links)
             ?? rotationIndexToDeg(actor.rotation)
         const owned = connections.flatMap<GallerySpan>(({ position, ...link }) => {
+            if (level > 0 && link.neighborType !== ActorType.StoneGallery) return []
+            if (
+                link.neighborType === ActorType.StoneTower ||
+                link.neighborType === ActorType.LargeStoneTower
+            ) return []
             if (isGalleryType(link.neighborType) && !ownsWallLink(actor.position, position)) return []
             const kind = galleryJoinKind(actor.type, link, connections)
             return kind === 'covered' ? [] : [{ ...link, kind }]
         })
-        const wallJoins = stone ? findStoneFootingJoins(actor) : findTimberDeckJoins(actor)
+        const wallJoins = level > 0 ? [] : stone ? findStoneFootingJoins(actor) : findTimberDeckJoins(actor)
         const state = JSON.stringify([angle, actor.rotation, owned, wallJoins])
-        this.connections.set(actor, { angle, links: owned, wallJoins, state })
+        this.connections.set(actor, { angle, level, links: owned, wallJoins, state })
         return state
     }
 
@@ -109,7 +122,9 @@ abstract class ConnectedGalleryRenderer<
                 matrix: piece.matrix.clone().premultiply(alignment),
             })),
             ...[
-                ...links.flatMap((link) => galleryLinkPieces(link, actor.type, link.neighborType, link.kind)),
+                ...links.flatMap((link) => level === 0
+                    ? galleryLinkPieces(link, actor.type, link.neighborType, link.kind)
+                    : stoneSilhouetteLinkPieces(link, galleryHeight(actor.type))),
                 ...(actor.type === ActorType.StoneGallery
                     ? wallJoins.flatMap(stoneFootingJoinPieces)
                     : wallJoins.map(timberDeckJoinPiece)),
@@ -138,6 +153,18 @@ export class GalleryStairsRenderer extends InstancedBuildingRenderer<GalleryStai
     protected buildingModel = galleryStairsBlueprint.buildingModel
 }
 
+export class TimberSpiralStairsRenderer extends InstancedBuildingRenderer<TimberSpiralStairsActor> {
+    public actorType = ActorType.TimberSpiralStairs
+    protected buildingModel = timberSpiralStairsBlueprint.buildingModel
+
+    protected createInteractionMesh(actor: TimberSpiralStairsActor) {
+        const mesh = super.createInteractionMesh(actor)
+        const center = -config.renderer.tileSize / 2
+        mesh.position.x = center
+        mesh.position.z = center
+        return mesh
+    }
+}
 
 export class StoneGalleryStairsRenderer extends InstancedBuildingRenderer<StoneGalleryStairsActor> {
     public actorType = ActorType.StoneGalleryStairs

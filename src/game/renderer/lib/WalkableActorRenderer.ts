@@ -50,7 +50,7 @@ export abstract class WalkableActorRenderer<
 
         this.detachActorUI(actor, group)
         this.actorGroupMap.delete(actor)
-        updateObjectPosition(group, actor.position, corpse.height)
+        updateObjectPosition(group, this.getMovementCenter(actor), corpse.height)
         this.fallen.set(actor, {
             group,
             progress: Math.min(1, corpse.ageMs / corpseFallMs),
@@ -92,7 +92,7 @@ export abstract class WalkableActorRenderer<
                 clockInfo.deltaTime * config.walkableRenderer.movementSmoothness,
                 1,
             )
-            const [x, y] = actor.position
+            const [x, y] = this.getMovementCenter(actor)
             const tile = this.game.world.getTile(actor.position)
 
             const tileX = x * config.renderer.tileSize
@@ -112,21 +112,27 @@ export abstract class WalkableActorRenderer<
         return undefined
     }
 
+    private getMovementCenter(actor: TActor): Position {
+        const surface = actor.surface && this.game.pf.surfaces.get(actor.surface)
+        return (surface && surface.center) || actor.position
+    }
+
     protected updateRotation({ deltaTime }: ClockInfo) {
         const tileSize = config.renderer.tileSize
         const step = deltaTime * config.walkableRenderer.rotationSmoothness
 
         for (const [actor, group] of this.actorGroupMap) {
+            const [centerX, centerZ] = this.getMovementCenter(actor)
             // A strike faces its target on the ground plane while the mesh settles into place.
             const target = this.getFacingTarget(actor)
             const [x, z] = target
                 ? [
-                      (target[0] - actor.position[0]) * tileSize,
-                      (target[1] - actor.position[1]) * tileSize,
+                      (target[0] - centerX) * tileSize,
+                      (target[1] - centerZ) * tileSize,
                   ]
                 : [
-                      actor.position[0] * tileSize - group.position.x,
-                      actor.position[1] * tileSize - group.position.z,
+                      centerX * tileSize - group.position.x,
+                      centerZ * tileSize - group.position.z,
                   ]
             if (Math.hypot(x, z) < tileSize * 0.025) continue
 

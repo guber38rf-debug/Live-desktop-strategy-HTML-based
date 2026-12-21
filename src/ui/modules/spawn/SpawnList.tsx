@@ -2,7 +2,7 @@ import { type Game } from '+game/Game'
 import { type HumanPlayer } from '+game/player/HumanPlayer'
 import { ActorType, actorTypesByCategory } from '+game/types'
 import { Button } from '+ui/components/base/Button'
-import { ActorIcon } from '+ui/components/icons/ActorIcon'
+import { ActorThumbnail } from '+ui/components/icons/ActorThumbnail'
 
 import { useEffect, useState } from 'react'
 
@@ -13,11 +13,14 @@ interface SpawnListProps {
 
 const actorLabels: Partial<Record<ActorType, string>> = {
     [ActorType.StoneWall]: 'Stone Wall',
+    [ActorType.StoneTower]: 'Stone Tower',
+    [ActorType.LargeStoneTower]: 'Large Stone Tower',
     [ActorType.TimberGate]: 'Timber Gate',
     [ActorType.StoneGate]: 'Stone Gate',
     [ActorType.Gallery]: 'Timber Gallery',
     [ActorType.StoneGallery]: 'Stone Gallery',
     [ActorType.GalleryStairs]: 'Timber Stairs',
+    [ActorType.TimberSpiralStairs]: 'Timber Spiral Stairs',
     [ActorType.StoneGalleryStairs]: 'Stone Stairs',
     [ActorType.SmallRock]: 'Small rock (1 × 1)',
     [ActorType.MediumRock]: 'Medium rock (2 × 2)',
@@ -96,12 +99,14 @@ export const SpawnList = ({ game, humanPlayer }: SpawnListProps) => {
             )}
             {categories.map(([category, actorTypes]) => (
                 <div key={category} className="flex flex-col gap-2">
-                    <h3 className="m-0 text-sm font-semibold text-game-gold">{category}</h3>
+                    <h3 className="m-0 text-sm font-semibold text-game-gold">
+                        {category}
+                    </h3>
                     {actorTypes.map((actorType) => (
                         <Button
                             key={actorType}
-                            className="justify-start text-left [&>svg]:shrink-0"
-                            icon={<ActorIcon type={actorType} />}
+                            className="justify-start px-2 text-left"
+                            icon={<ActorThumbnail type={actorType} />}
                             label={`${selectedBuilding === actorType ? '✓ ' : ''}${actorLabels[actorType] ?? actorType} (${counts[actorType] ?? 0})`}
                             onClick={() => humanPlayer.selectBuilding(actorType)}
                         />

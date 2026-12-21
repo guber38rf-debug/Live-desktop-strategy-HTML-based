@@ -1,5 +1,8 @@
+import { buildingBlueprints } from '+game/actors/buildings/construction/blueprints'
+import { isConstructionType } from '+game/actors/buildings/construction/costs'
 import { isBuildingActor, isHumanActor } from '+game/actors/helpers'
 import { type Actor } from '+game/core/Actor'
+import { ActorType } from '+game/types'
 
 import {
     AmbientLight,
@@ -36,15 +39,23 @@ export class SelectionPortraitRenderer {
     private copies: Object3D[] = []
     private disposed = false
     private framed = false
-    private actor?: Actor
+    private actor?: Actor | ActorType
     private human = false
     private aspect = 1
     private bounds = new Box3()
     private bodyBounds = new Box3()
     private size = new Vector3()
 
-    constructor(canvas: HTMLCanvasElement) {
-        this.renderer = new WebGPURenderer({ canvas, alpha: true, antialias: true })
+    constructor(
+        canvas: HTMLCanvasElement,
+        private readonly capture = false,
+    ) {
+        this.renderer = new WebGPURenderer({
+            canvas,
+            alpha: true,
+            antialias: true,
+            forceWebGL: capture,
+        })
         this.initialization = this.initialize()
         void this.initialization.catch((error: unknown) => {
             if (!this.disposed)
@@ -53,9 +64,14 @@ export class SelectionPortraitRenderer {
         this.scene.add(this.root, this.sun, this.sun.target, this.ambient)
     }
 
-    private selectActor(actor: Actor) {
+    public get ready() {
+        return this.initialization
+    }
+
+    private selectActor(actor: Actor | ActorType, hasSource: boolean) {
         this.releaseModel()
-        const human = isHumanActor(actor)
+        const human =
+            typeof actor === 'string' ? actor === ActorType.Human : isHumanActor(actor)
         if (!this.actor || this.human !== human) {
             const { width, height } = selectionPortraitSize(human)
             this.human = human
@@ -65,30 +81,47 @@ export class SelectionPortraitRenderer {
         this.actor = actor
         this.framed = false
 
-        if (isBuildingActor(actor)) {
-            const { model, promise } = actor.blueprint.getPlaceholder(actor.seed)
-            void promise.then(() => {
-                if (this.disposed || this.actor !== actor || this.model) return
-                model.traverse((node) => {
-                    if (node instanceof LOD) node.autoUpdate = false
+        if (hasSource) return
+        const placeholder =
+            typeof actor === 'string'
+                ? isConstructionType(actor) && buildingBlueprints[actor].getPlaceholder()
+                : isBuildingActor(actor) && actor.blueprint.getPlaceholder(actor.seed)
+        if (placeholder) {
+            const { model, promise } = placeholder
+            void promise
+                .then(() => {
+                    if (this.disposed || this.actor !== actor || this.model) return
+                    this.setModel(model)
                 })
-                this.model = model
-                this.root.add(model)
-            })
+                .catch((error: unknown) =>
+                    console.error('Unable to load the selection portrait model', error),
+                )
         }
+    }
+
+    private setModel(model: Object3D) {
+        model.traverse((node) => {
+            if (node instanceof LOD) node.autoUpdate = false
+        })
+        this.model = model
+        this.root.add(model)
     }
 
     private async initialize() {
         await this.renderer.init()
         if (this.disposed) return
         this.renderer.setClearColor(0, 0)
-        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+        this.renderer.setPixelRatio(
+            this.capture ? 2 : Math.min(window.devicePixelRatio, 2),
+        )
+        // Portraits can switch models between renders within the same animation frame.
+        this.scenePass.updateBeforeType = 'render'
         // Carry the scene's transparent background through the canvas color transform.
         this.pipeline = new RenderPipeline(this.renderer, this.scenePass)
     }
 
     public render(
-        actor: Actor,
+        actor: Actor | ActorType,
         source: Object3D | undefined,
         main: Pick<
             WebGPURenderer,
@@ -97,10 +130,15 @@ export class SelectionPortraitRenderer {
         environment: Scene,
         sun: DirectionalLight,
         ambient: AmbientLight,
+        rotation = 0,
     ) {
         if (this.disposed || !this.pipeline) return
         const changedActor = this.actor !== actor
-        if (changedActor) this.selectActor(actor)
+        if (changedActor) this.selectActor(actor, !!source)
+        if (this.root.rotation.y !== rotation) {
+            this.root.rotation.y = rotation
+            this.framed = false
+        }
 
         if (source) {
             const nodes: Object3D[] = []
@@ -110,11 +148,12 @@ export class SelectionPortraitRenderer {
                 nodes.some((node, i) => node !== this.sources[i])
             ) {
                 this.releaseModel()
-                this.model = clone(source)
-                this.root.add(this.model)
+                // The thumbnail generator hands over a standalone model for one frame.
+                const model = this.capture ? source : clone(source)
+                this.setModel(model)
                 this.sources = nodes
                 this.copies = []
-                this.model.traverse((node) => this.copies.push(node))
+                model.traverse((node) => this.copies.push(node))
             }
             this.sources.forEach((node, i) => {
                 const copy = this.copies[i]!
@@ -189,7 +228,7 @@ export class SelectionPortraitRenderer {
 
     private releaseModel() {
         this.model?.traverse((node) => {
-            if (node instanceof SkinnedMesh) node.skeleton.dispose()
+            if (!this.capture && node instanceof SkinnedMesh) node.skeleton.dispose()
         })
         this.root.clear()
         this.model = undefined

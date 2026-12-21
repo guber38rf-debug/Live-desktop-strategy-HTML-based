@@ -12,11 +12,12 @@ export function SelectionPortrait({
     actor,
     renderer,
 }: {
-    actor: Actor
+    actor?: Actor
     renderer: Renderer
 }) {
     const canvas = useRef<HTMLCanvasElement>(null)
-    const { width, height } = selectionPortraitSize(isHumanActor(actor))
+    const { width, height } = selectionPortraitSize(!!actor && isHumanActor(actor))
+    const scale = actor ? 1 : 0.7
     useLayoutEffect(() => {
         if (canvas.current) return renderer.attachPortrait(canvas.current)
     }, [renderer])
@@ -26,10 +27,10 @@ export function SelectionPortrait({
             ref={canvas}
             aria-hidden="true"
             style={{
-                width,
-                height,
-                left: selectionPortraitCenterX - width / 2,
-                bottom: isBuildingActor(actor) ? -28 : 0,
+                width: width * scale,
+                height: height * scale,
+                left: selectionPortraitCenterX - (width * scale) / 2,
+                bottom: !actor ? -12 : isBuildingActor(actor) ? -28 : 0,
             }}
         />
     )

@@ -17,6 +17,8 @@ import {
     StoneGalleryRenderer,
     StoneGalleryStairsActor,
     StoneGalleryStairsRenderer,
+    TimberSpiralStairsActor,
+    TimberSpiralStairsRenderer,
 } from './buildings/gallery/GalleryActor'
 import { GuildhallActor } from './buildings/guildhall/GuildhallActor'
 import { GuildhallRenderer } from './buildings/guildhall/GuildhallRenderer'
@@ -27,6 +29,12 @@ import { HunterHutRenderer } from './buildings/hunterHut/HunterHutRenderer'
 import { StakewallActor } from './buildings/stakewall/StakewallActor'
 import { StakewallRenderer } from './buildings/stakewall/StakewallRenderer'
 import { StoneGateActor, StoneGateRenderer } from './buildings/stoneGate/StoneGateActor'
+import {
+    LargeStoneTowerActor,
+    LargeStoneTowerRenderer,
+    StoneTowerActor,
+    StoneTowerRenderer,
+} from './buildings/stoneTower/StoneTowerActor'
 import { StoneWallActor, StoneWallRenderer } from './buildings/stoneWall/StoneWallActor'
 import { TimberGateActor } from './buildings/timberGate/TimberGateActor'
 import { TimberGateRenderer } from './buildings/timberGate/TimberGateRenderer'
@@ -56,11 +64,14 @@ export const actorRenderers = [
     BarracksRenderer,
     StakewallRenderer,
     StoneWallRenderer,
+    StoneTowerRenderer,
+    LargeStoneTowerRenderer,
     TimberGateRenderer,
     StoneGateRenderer,
     GalleryRenderer,
     StoneGalleryRenderer,
     GalleryStairsRenderer,
+    TimberSpiralStairsRenderer,
     StoneGalleryStairsRenderer,
     BoarRenderer,
     DeerRenderer,
@@ -107,6 +118,14 @@ export const actorByType: Record<
         actorClass: StoneWallActor,
         blueprint: buildingBlueprints[ActorType.StoneWall],
     },
+    [ActorType.StoneTower]: {
+        actorClass: StoneTowerActor,
+        blueprint: buildingBlueprints[ActorType.StoneTower],
+    },
+    [ActorType.LargeStoneTower]: {
+        actorClass: LargeStoneTowerActor,
+        blueprint: buildingBlueprints[ActorType.LargeStoneTower],
+    },
     [ActorType.StoneGate]: {
         actorClass: StoneGateActor,
         blueprint: buildingBlueprints[ActorType.StoneGate],
@@ -126,6 +145,10 @@ export const actorByType: Record<
     [ActorType.GalleryStairs]: {
         actorClass: GalleryStairsActor,
         blueprint: buildingBlueprints[ActorType.GalleryStairs],
+    },
+    [ActorType.TimberSpiralStairs]: {
+        actorClass: TimberSpiralStairsActor,
+        blueprint: buildingBlueprints[ActorType.TimberSpiralStairs],
     },
     [ActorType.StoneGalleryStairs]: {
         actorClass: StoneGalleryStairsActor,

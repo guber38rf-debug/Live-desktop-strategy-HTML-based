@@ -93,9 +93,12 @@ it('offers Build for a group and passes every selected human to placement', asyn
         game.spawnActor(HumanActor, player, [2, 2])!,
         game.spawnActor(HumanActor, player, [3, 2])!,
     ]
+    const renderer = { attachPortrait: mock(() => () => {}) } as unknown as Renderer
     player.selectActors(humans)
     try {
-        await act(async () => root.render(<SelectedList humanPlayer={player} />))
+        await act(async () =>
+            root.render(<SelectedList humanPlayer={player} renderer={renderer} />),
+        )
         const button = (label: string) =>
             Array.from(host.querySelectorAll('button')).find(
                 (node) => (node.getAttribute('aria-label') ?? node.textContent) === label,
@@ -106,6 +109,14 @@ it('offers Build for a group and passes every selected human to placement', asyn
         expect(player.constructionBuilders).toEqual(humans)
         expect(player.selectedBuilding).toBe(ActorType.House)
         expect(humans.every((human) => !human.profession)).toBe(true)
+        expect(host.querySelectorAll('canvas')).toHaveLength(1)
+        expect(host.textContent).toContain('House')
+
+        await act(async () => player.unselectBuilding())
+        expect(host.querySelector('canvas')).toBeNull()
+
+        await act(async () => player.selectBuilding(ActorType.House))
+        expect(host.querySelector('canvas')).toBeNull()
     } finally {
         await act(async () => root.unmount())
     }

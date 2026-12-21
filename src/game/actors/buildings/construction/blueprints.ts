@@ -5,6 +5,7 @@ import { hunterHutBlueprint } from '+game/actors/buildings/hunterHut/HunterHutBl
 import { stakewallBlueprint } from '+game/actors/buildings/stakewall/StakewallBlueprint'
 import { stoneGateBlueprint } from '../stoneGate/stoneGateBlueprint'
 import { stoneWallBlueprint } from '+game/actors/buildings/stoneWall/StoneWallBlueprint'
+import { largeStoneTowerBlueprint, stoneTowerBlueprint } from '../stoneTower/stoneTowerBlueprint'
 import { woodCampBlueprint } from '+game/actors/buildings/woodCamp/WoodCampBlueprint'
 import { type ActorBlueprint, ActorType } from '+game/types'
 
@@ -13,6 +14,7 @@ import {
     galleryStairsBlueprint,
     stoneGalleryBlueprint,
     stoneGalleryStairsBlueprint,
+    timberSpiralStairsBlueprint,
 } from '../gallery/galleryBlueprints'
 import { timberGateBlueprint } from '../timberGate/timberGateBlueprint'
 import type { ConstructionType } from './costs'
@@ -26,8 +28,11 @@ export const buildingBlueprints = {
     [ActorType.StoneGallery]: stoneGalleryBlueprint,
     [ActorType.StoneGalleryStairs]: stoneGalleryStairsBlueprint,
     [ActorType.GalleryStairs]: galleryStairsBlueprint,
+    [ActorType.TimberSpiralStairs]: timberSpiralStairsBlueprint,
     [ActorType.Stakewall]: stakewallBlueprint,
     [ActorType.StoneWall]: stoneWallBlueprint,
+    [ActorType.StoneTower]: stoneTowerBlueprint,
+    [ActorType.LargeStoneTower]: largeStoneTowerBlueprint,
     [ActorType.StoneGate]: stoneGateBlueprint,
     [ActorType.TimberGate]: timberGateBlueprint,
     [ActorType.WoodCamp]: woodCampBlueprint,

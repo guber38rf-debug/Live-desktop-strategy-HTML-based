@@ -15,6 +15,8 @@ Tests live beside the code. [Bun test setup](../test/setup.ts) supplies Happy DO
 
 Use the browser for WebGL, camera, pointer input, and model loading changes. The **Spawn** tab gives you actors to exercise selection, movement, and placement. **Stop** pauses simulation ticks; **Tick** advances one step while stopped. The console exposes `window.game` and `window.logStats()` for inspecting live state and renderer counts. Save and config values persist across reloads; use a fresh browser profile if you need clean defaults without deleting local state.
 
+Run `bun run thumbnails` after changing an actor model or the portrait camera. The script starts a local Vite server and uses headless Chrome to render the Build and Spawn thumbnails from the game models. It writes transparent PNGs to `src/assets/actor-thumbnails/`. Set `CHROME_PATH` if Chrome or Chromium lives outside its usual location. Commit the regenerated images with the model changes.
+
 For presentation recordings, select a unit and press `.` to follow it. `A`/`D` or left/right arrows orbit around the unit; `W`/`S` or up/down arrows change the viewing angle. The mouse wheel changes distance. `Esc` exits follow mode and leaves the camera at its current position.
 
 Drag with two fingers on the game canvas to pan, or pinch to zoom. A single tap still selects or places actors. The `bokehAutofocus` setting in **Config → postProcessing** controls whether gameplay depth of field follows the terrain and actors at the center of the view.

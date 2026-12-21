@@ -70,14 +70,12 @@ export class RaycastFinder {
         const x = (hit.point.x + width / 2) / size
         const y = (hit.point.z + depth / 2) / size
         const candidates = [...this.game.pf.surfaces.all()].filter((surface) => {
+            const [centerX, centerY] = surface.center ?? surface.position
             const distance = (surface.height * size - origin.y) / direction.y
             if (distance < 0) return false
             const x = (origin.x + direction.x * distance + width / 2) / size
             const y = (origin.z + direction.z * distance + depth / 2) / size
-            return (
-                Math.abs(surface.position[0] - x) <= 0.6 &&
-                Math.abs(surface.position[1] - y) <= 0.6
-            )
+            return Math.abs(centerX - x) <= 0.6 && Math.abs(centerY - y) <= 0.6
         })
         if (!candidates.length) return
         // Check actual visible geometry. A roof or solid side in front of a
@@ -98,12 +96,15 @@ export class RaycastFinder {
         if (normal.y < 0.55) return
         const height = hit.point.y / size
         const nearest = candidates
-            .filter(
-                (surface) =>
+            .filter((surface) => {
+                const [centerX, centerY] = surface.center ?? surface.position
+                const halfWidth = surface.halfWidth ?? 0.5
+                return (
                     Math.abs(surface.height - height) <= 0.16 &&
-                    Math.abs(surface.position[0] - x) <= (surface.halfWidth ?? 0.5) &&
-                    Math.abs(surface.position[1] - y) <= (surface.halfWidth ?? 0.5),
-            )
+                    Math.abs(centerX - x) <= halfWidth &&
+                    Math.abs(centerY - y) <= (surface.halfDepth ?? halfWidth)
+                )
+            })
             .sort((a, b) => Math.abs(a.height - height) - Math.abs(b.height - height))[0]
         return nearest && toStep(nearest)
     }
