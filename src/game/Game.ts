@@ -79,11 +79,19 @@ export class Game {
         equipmentChanged: HumanActor
         woodStockChanged: WoodStorageBuilding
         meatStockChanged: HunterHutActor | GuildhallActor
+        settlementLevelChanged: number
         constructionProgress: ConstructionSiteActor
         professionChanged: HumanActor
         started: undefined
         stopped: undefined
     }>('Game')
+
+    public setSettlementLevel(level: number) {
+        const nextLevel = Math.max(this.settlementLevel, Math.min(4, Math.floor(level)))
+        if (nextLevel === this.settlementLevel) return
+        this.settlementLevel = nextLevel
+        this.emitter.emit('settlementLevelChanged', nextLevel)
+    }
 
     constructor(
         public world: World,
