@@ -1,8 +1,12 @@
 import { ConstructionSiteActor } from '+game/actors/buildings/construction/ConstructionSiteActor'
 import { GuildhallActor } from '+game/actors/buildings/guildhall/GuildhallActor'
 import { HunterHutActor } from '+game/actors/buildings/hunterHut/HunterHutActor'
+import { StoneWallActor } from '+game/actors/buildings/stoneWall/StoneWallActor'
+import { StoneGateActor } from '+game/actors/buildings/stoneGate/StoneGateActor'
 import { stakewallBlueprint } from '+game/actors/buildings/stakewall/StakewallBlueprint'
+import { StakewallActor } from '+game/actors/buildings/stakewall/StakewallActor'
 import { timberGateBlueprint } from '+game/actors/buildings/timberGate/timberGateBlueprint'
+import { TimberGateActor } from '+game/actors/buildings/timberGate/TimberGateActor'
 import { HumanActor } from '+game/actors/units/human/HumanActor'
 import { type Game } from '+game/Game'
 import { WoodStorageBuilding } from '+game/core/WoodStorageBuilding'
@@ -96,6 +100,7 @@ export class SettlementAI {
         // the next tier is allowed to expand the settlement.
         if (this.currentLevel >= 2 && !this.buildPerimeter(guildhall.position, 18, humans)) return
         if (this.currentLevel >= 4 && !this.buildPerimeter(guildhall.position, 30, humans)) return
+        if (this.currentLevel >= 4 && !this.upgradePalisades()) return
 
         const goals = LEVEL_GOALS[this.currentLevel - 1]!
 
@@ -128,6 +133,8 @@ export class SettlementAI {
             this.game.actors.some((actor) => {
                 if (actor.player !== this.owner || actor.position[0] !== position[0] || actor.position[1] !== position[1]) return false
                 return actor.type === type ||
+                    (type === ActorType.Stakewall && actor instanceof StoneWallActor) ||
+                    (type === ActorType.TimberGate && actor instanceof StoneGateActor) ||
                     (actor instanceof ConstructionSiteActor && actor.buildingType === type)
             })
 
@@ -170,6 +177,31 @@ export class SettlementAI {
             return true
         }
         return false
+    }
+
+    private upgradePalisades() {
+        const woodenWall = this.game.actors.find(
+            (actor): actor is StakewallActor =>
+                actor instanceof StakewallActor &&
+                actor.player === this.owner &&
+                !actor.isDead(),
+        )
+        if (woodenWall) {
+            this.game.replaceBuilding(woodenWall, ActorType.StoneWall)
+            return false
+        }
+
+        const woodenGate = this.game.actors.find(
+            (actor): actor is TimberGateActor =>
+                actor instanceof TimberGateActor &&
+                actor.player === this.owner &&
+                !actor.isDead(),
+        )
+        if (woodenGate) {
+            this.game.replaceBuilding(woodenGate, ActorType.StoneGate)
+            return false
+        }
+        return true
     }
 
     private assignWorkers(humans: HumanActor[], guildhall: GuildhallActor) {
