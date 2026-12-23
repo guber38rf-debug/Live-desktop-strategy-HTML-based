@@ -1,4 +1,5 @@
 import type { ControlHints } from '+game/player/interaction/ControlHints'
+import { t } from '+ui/i18n'
 
 function MouseButton({ button }: { button: 'left' | 'right' }) {
     return (
@@ -46,7 +47,7 @@ export function ControlHintBar({ hints }: { hints: ControlHints }) {
             {hints.left && (
                 <span className="inline-flex items-center gap-1.5">
                     <MouseButton button="left" />
-                    {hints.left}
+                    {t(hints.left)}
                 </span>
             )}
             {hints.right && (
@@ -58,7 +59,7 @@ export function ControlHintBar({ hints }: { hints: ControlHints }) {
                             <kbd className="game-control-key">Esc</kbd>
                         </>
                     )}
-                    {hints.right}
+                    {t(hints.right)}
                 </span>
             )}
             {isBuilding && (
