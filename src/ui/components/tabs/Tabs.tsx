@@ -2,6 +2,7 @@ import * as TabsPrimitive from '@radix-ui/react-tabs'
 import { Children, type ReactElement, type ReactNode } from 'react'
 
 import { type TabProps } from './Tab'
+import { t } from '+ui/i18n'
 
 interface TabsProps {
     children: ReactNode
@@ -23,7 +24,7 @@ export const Tabs = (props: TabsProps) => {
                         className="game-tab flex flex-col items-center justify-center gap-1 truncate rounded-t-sm border-b-2 px-4 py-2 text-center data-[state=active]:border-game-gold"
                     >
                         {el.props.icon && <el.props.icon size={18} aria-hidden="true" />}
-                        <span className="text-xs">{el.props.label}</span>
+                        <span className="text-xs">{t(el.props.label)}</span>
                     </TabsPrimitive.Trigger>
                 ))}
             </TabsPrimitive.List>
