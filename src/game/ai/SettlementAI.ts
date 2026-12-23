@@ -89,6 +89,12 @@ export class SettlementAI {
         if (activeSites.length) return
 
         this.currentLevel = this.getUnlockedLevel()
+
+        // Each economic tier is followed by its defensive perimeter before
+        // the next tier is allowed to expand the settlement.
+        if (this.currentLevel >= 2 && !this.buildPerimeter(guildhall.position, 18, humans)) return
+        if (this.currentLevel >= 4 && !this.buildPerimeter(guildhall.position, 30, humans)) return
+
         const goals = LEVEL_GOALS[this.currentLevel - 1]!
 
         for (const { type, key } of BUILD_ORDER) {
@@ -101,6 +107,44 @@ export class SettlementAI {
             this.findPlacement(guildhall.position, type)
             return
         }
+    }
+
+    private buildPerimeter(origin: Position, radius: number, humans: HumanActor[]) {
+        const builders = humans.filter(
+            (human) => human.profession instanceof BuilderProfession && !human.isDead(),
+        )
+        if (!builders.length) return false
+
+        const sides = [
+            { points: Array.from({ length: radius * 2 + 1 }, (_, i) => [origin[0] - radius + i, origin[1] - radius] as Position), gate: [origin[0], origin[1] - radius] as Position, rotation: 0 },
+            { points: Array.from({ length: radius * 2 + 1 }, (_, i) => [origin[0] + radius, origin[1] - radius + i] as Position), gate: [origin[0] + radius, origin[1]] as Position, rotation: 1 },
+            { points: Array.from({ length: radius * 2 + 1 }, (_, i) => [origin[0] + radius - i, origin[1] + radius] as Position), gate: [origin[0], origin[1] + radius] as Position, rotation: 0 },
+            { points: Array.from({ length: radius * 2 + 1 }, (_, i) => [origin[0] - radius, origin[1] + radius - i] as Position), gate: [origin[0] - radius, origin[1]] as Position, rotation: 1 },
+        ]
+
+        const existsAt = (type: ActorType, position: Position) =>
+            this.game.actors.some((actor) => {
+                if (actor.player !== this.owner || actor.position[0] !== position[0] || actor.position[1] !== position[1]) return false
+                return actor.type === type ||
+                    (actor instanceof ConstructionSiteActor && actor.buildingType === type)
+            })
+
+        // Four centered openings leave the settlement accessible from every side.
+        for (const side of sides) {
+            if (existsAt(ActorType.TimberGate, side.gate)) continue
+            if (this.game.placeConstructionSites(builders, ActorType.TimberGate, [{ position: side.gate }], side.rotation)) return false
+            return false
+        }
+
+        for (const side of sides) {
+            for (const position of side.points) {
+                if (Math.abs(position[0] - side.gate[0]) + Math.abs(position[1] - side.gate[1]) <= 1) continue
+                if (existsAt(ActorType.Stakewall, position)) continue
+                this.game.placeConstructionSites(builders, ActorType.Stakewall, [{ position }], 0)
+                return false
+            }
+        }
+        return true
     }
 
     private assignWorkers(humans: HumanActor[], guildhall: GuildhallActor) {
