@@ -1,5 +1,6 @@
 import { type LucideIcon } from 'lucide-react'
 import { type ReactNode } from 'react'
+import { t } from '+ui/i18n'
 
 export interface TabProps {
     label: string
@@ -8,4 +9,4 @@ export interface TabProps {
     children: ReactNode
 }
 
-export const Tab = ({ children }: TabProps) => <>{children}</>
+export const Tab = ({ children, label }: TabProps) => <>{children}</>
