@@ -144,8 +144,8 @@ export class SettlementAI {
             const sides = [
                 { points: Array.from({ length: radius * 2 + 1 }, (_, i) => [origin[0] - radius + i, origin[1] - radius] as Position), gate: [origin[0], origin[1] - radius] as Position, rotation: 0 },
                 { points: Array.from({ length: radius * 2 + 1 }, (_, i) => [origin[0] + radius, origin[1] - radius + i] as Position), gate: [origin[0] + radius, origin[1]] as Position, rotation: 1 },
-                { points: Array.from({ length: radius * 2 + 1 }, (_, i) => [origin[0] + radius - i, origin[1] + radius] as Position), gate: [origin[0], origin[1] + radius] as Position, rotation: 0 },
-                { points: Array.from({ length: radius * 2 + 1 }, (_, i) => [origin[0] - radius, origin[1] + radius - i] as Position), gate: [origin[0] - radius, origin[1]] as Position, rotation: 1 },
+                { points: Array.from({ length: radius * 2 + 1 }, (_, i) => [origin[0] + radius - i, origin[1] + radius] as Position), gate: [origin[0], origin[1] + radius] as Position, rotation: 2 },
+                { points: Array.from({ length: radius * 2 + 1 }, (_, i) => [origin[0] - radius, origin[1] + radius - i] as Position), gate: [origin[0] - radius, origin[1]] as Position, rotation: 3 },
             ]
 
             const fits = sides.every((side) =>
