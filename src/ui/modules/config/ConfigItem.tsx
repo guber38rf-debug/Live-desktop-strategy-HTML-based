@@ -87,7 +87,7 @@ export const ConfigItem = ({
                     {t(name)}
                 </span>
             ) : (
-                {t(name)}
+                t(name)
             )}
             <div>
                 <Component
