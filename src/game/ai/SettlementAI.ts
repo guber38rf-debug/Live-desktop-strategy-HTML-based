@@ -2,11 +2,13 @@ import { ConstructionSiteActor } from '+game/actors/buildings/construction/Const
 import { GuildhallActor } from '+game/actors/buildings/guildhall/GuildhallActor'
 import { HumanActor } from '+game/actors/units/human/HumanActor'
 import { type Game } from '+game/Game'
+import { type WoodStorageBuilding } from '+game/core/WoodStorageBuilding'
 import { BuilderProfession } from '+game/professions/BuilderProfession'
 import { GuardianProfession } from '+game/professions/GuardianProfession'
 import { HunterProfession } from '+game/professions/HunterProfession'
 import { WoodcutterProfession } from '+game/professions/WoodcutterProfession'
 import { ActorType, type Position } from '+game/types'
+import { type ConstructionType } from '+game/actors/buildings/construction/costs'
 
 type SettlementGoals = {
     houses: number
@@ -22,7 +24,7 @@ const LEVEL_GOALS: SettlementGoals[] = [
     { houses: 25, hunterHuts: 5, woodCamps: 2, barracks: 1 },
 ]
 
-const BUILD_ORDER: { type: ActorType; key: keyof SettlementGoals }[] = [
+const BUILD_ORDER: { type: ConstructionType; key: keyof SettlementGoals }[] = [
     { type: ActorType.WoodCamp, key: 'woodCamps' },
     { type: ActorType.HunterHut, key: 'hunterHuts' },
     { type: ActorType.Barracks, key: 'barracks' },
@@ -94,10 +96,7 @@ export class SettlementAI {
             )
             if (!builders.length) return
 
-            const position = this.findPlacement(guildhall.position, type)
-            if (!position) return
-
-            this.game.placeConstructionSites(builders, type as any, [{ position }], 0)
+            this.findPlacement(guildhall.position, type)
             return
         }
     }
@@ -163,13 +162,13 @@ export class SettlementAI {
         }
     }
 
-    private findWoodStorage() {
+    private findWoodStorage(): WoodStorageBuilding | undefined {
         return this.game.actors.find(
             (actor) =>
                 actor.player === this.owner &&
-                actor.type === ActorType.WoodCamp &&
+                (actor.type === ActorType.WoodCamp || actor.type === ActorType.Guildhall) &&
                 !actor.isDead(),
-        ) as (GuildhallActor & { woodStock: number }) | undefined
+        ) as WoodStorageBuilding | undefined
     }
 
     private countBuildings(type: ActorType) {
@@ -198,7 +197,7 @@ export class SettlementAI {
         return level
     }
 
-    private findPlacement(origin: Position, type: ActorType): Position | undefined {
+    private findPlacement(origin: Position, type: ConstructionType): Position | undefined {
         const [width, height] = this.game.world.getSize()
         const candidates: { position: Position; distance: number }[] = []
         const maxRadius = Math.max(width, height)
@@ -220,7 +219,7 @@ export class SettlementAI {
                             actor.profession instanceof BuilderProfession &&
                             !actor.isDead(),
                         ),
-                    type as any,
+                    type,
                     [{ position: candidate.position }],
                     0,
                 )) return candidate.position
