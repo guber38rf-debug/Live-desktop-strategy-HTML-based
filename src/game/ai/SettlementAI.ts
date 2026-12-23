@@ -53,6 +53,7 @@ export class SettlementAI {
         private readonly game: Game,
         private readonly owner: Player,
     ) {
+        this.currentLevel = this.game.settlementLevel
         this.game.emitter.on('tick', this.onTick)
     }
 
