@@ -96,7 +96,7 @@ export class SettlementAI {
         if (activeSites.length) return
 
         this.currentLevel = Math.max(this.currentLevel, this.getUnlockedLevel())
-        this.game.settlementLevel = this.currentLevel
+        this.game.setSettlementLevel(this.currentLevel)
 
         // Each economic tier is followed by its defensive perimeter before
         // the next tier is allowed to expand the settlement.
