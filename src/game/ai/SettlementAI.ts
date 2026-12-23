@@ -213,18 +213,25 @@ export class SettlementAI {
             }
             candidates.sort((a, b) => a.distance - b.distance)
             for (const candidate of candidates) {
-                if (this.game.placeConstructionSites(
-                    this.game.findActorsByType(ActorType.Human)
-                        .filter((actor): actor is HumanActor =>
+                const builders = this.game
+                    .findActorsByType(ActorType.Human)
+                    .filter(
+                        (actor): actor is HumanActor =>
                             actor instanceof HumanActor &&
                             actor.player === this.owner &&
                             actor.profession instanceof BuilderProfession &&
                             !actor.isDead(),
-                        ),
-                    type,
-                    [{ position: candidate.position }],
-                    0,
-                )) return candidate.position
+                    )
+                for (let rotation = 0; rotation < 4; rotation++) {
+                    if (
+                        this.game.placeConstructionSites(
+                            builders,
+                            type,
+                            [{ position: candidate.position }],
+                            rotation,
+                        )
+                    ) return candidate.position
+                }
             }
             candidates.length = 0
         }
