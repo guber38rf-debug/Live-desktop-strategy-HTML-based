@@ -66,6 +66,7 @@ export class Game {
     public readonly projectiles = new Projectiles()
     public readonly wildlife?: WildlifePopulation
     loop: any
+    public settlementLevel = 1
     private clockMinutes = 8 * 60
 
     public emitter = new Emitter<{
@@ -761,6 +762,7 @@ export class Game {
         return {
             world: this.world.toJSON(),
             timeOfDay: this.clockMinutes,
+            settlementLevel: this.settlementLevel,
             wildlife: this.wildlife?.toJSON(),
             constructionTerrainDeferred: true,
             buildingTerrainOwners: true,
@@ -780,6 +782,7 @@ export class Game {
         const players = json.players.map((player) => playerFromJSON(player))
 
         const game = new Game(world, players)
+        game.settlementLevel = json.settlementLevel ?? 1
         if (json.wildlife) game.wildlife?.restore(json.wildlife)
         if (json.timeOfDay !== undefined) game.setTimeOfDay(json.timeOfDay)
 
@@ -868,6 +871,7 @@ export interface GameJSON {
     world: WordJSON
     corpses?: CorpseJSON[]
     timeOfDay?: number
+    settlementLevel?: number
     wildlife?: WildlifeJSON
     constructionTerrainDeferred?: true
     buildingTerrainOwners?: true
