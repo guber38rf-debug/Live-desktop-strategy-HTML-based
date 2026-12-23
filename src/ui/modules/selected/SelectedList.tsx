@@ -469,7 +469,7 @@ const EquippedSlots = ({ actor }: { actor: HumanActor }) => {
         equipmentSlots
             .flatMap((slot) => {
                 const id = actor.getEquippedItem(slot)
-                return id ? [`${slot}: ${items[id].name}`] : []
+                return id ? [`${t(slot)}: ${t(items[id].name)}`] : []
             })
             .join(' · '),
     )
