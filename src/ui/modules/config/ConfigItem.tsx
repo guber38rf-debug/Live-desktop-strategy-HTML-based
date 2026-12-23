@@ -1,5 +1,6 @@
 import { ConfigType } from '+config/lib/definitions'
 import { color0xToHex, colorHexTo0x } from '+helpers/color'
+import { t } from '+ui/i18n'
 import { NumberInput } from '+ui/components/form/InputNumber'
 import { Switch } from '+ui/components/form/Switch'
 
@@ -83,10 +84,10 @@ export const ConfigItem = ({
                         drag.current = null
                     }}
                 >
-                    {name}
+                    {t(name)}
                 </span>
             ) : (
-                name
+                {t(name)}
             )}
             <div>
                 <Component
@@ -123,7 +124,7 @@ const renderers: Record<ConfigType, FC<ConfigItemProps<any>>> = {
                 items={definition.options}
                 value={value}
                 onChange={onChange}
-                getLabel={(item) => item}
+                getLabel={(item) => t(String(item))}
             />
         )
     },
