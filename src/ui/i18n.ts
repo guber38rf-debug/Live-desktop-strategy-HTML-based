@@ -148,6 +148,23 @@ const words: Record<string, string> = {
     'gatheringSpeed': 'Скорость сбора',
     'capacity': 'Вместимость',
     'color': 'Цвет',
+    'Hands': 'Руки',
+    'Armor': 'Броня',
+    'off': 'выкл.',
+    'single': 'одиночные',
+    'csm': 'каскадные',
+    'tile': 'по клеткам',
+    'smooth': 'плавно',
+    'crossfade': 'с переходом',
+    'step-1s': 'шаг 1 сек.',
+    'step-4s': 'шаг 4 сек.',
+    '512': '512',
+    '1024': '1024',
+    '1280': '1280',
+    '2048': '2048',
+    '4096': '4096',
+    'fxaa': 'FXAA',
+    'traa': 'TAA',
 }
 
 const actors: Record<string, string> = {
