@@ -27,7 +27,6 @@ import { TerrainSeed } from '+ui/modules/terrain/TerrainSeed'
 
 import {
     Beef,
-    Castle,
     ChevronRight,
     Cog,
     FilePlus,
@@ -281,7 +280,6 @@ function App() {
                             <div className="flex h-full flex-col overflow-auto">
                                 <Tabs>
                                     <Tab label="Game" icon={Gamepad2}>
-                                        <SettlementLevelInfo game={game} humanPlayer={humanPlayer} />
                                         <div className="flex flex-wrap items-center justify-center gap-2 p-4">
                                             <Button
                                                 className="px-2.5"
@@ -385,68 +383,6 @@ function App() {
     )
 }
 
-const SettlementLevelInfo = ({
-    game,
-    humanPlayer,
-}: {
-    game: Game
-    humanPlayer: HumanPlayer
-}) => {
-    const subscribe = useCallback(
-        (refresh: () => void) =>
-            game.emitter.on(
-                ['actorAdded', 'actorRemoved', 'meatStockChanged', 'settlementLevelChanged'],
-                refresh,
-            ),
-        [game],
-    )
-    const level = useSyncExternalStore(
-        subscribe,
-        () => game.settlementLevel,
-    )
-    const meat = useSyncExternalStore(subscribe, () =>
-        game.actors.reduce(
-            (total, actor) =>
-                total +
-                ((isHunterHutActor(actor) || isGuildhallActor(actor)) &&
-                actor.player === humanPlayer
-                    ? actor.meatStock
-                    : 0),
-            0,
-        ),
-    )
-
-    return (
-        <div className="mx-4 mt-4 rounded-lg border border-solid border-game-gold/40 bg-black/35 p-4 text-left">
-            <div className="flex items-center justify-between gap-3">
-                <span className="inline-flex items-center gap-2 text-game-gold">
-                    <Castle size={17} aria-hidden="true" />
-                    Settlement level
-                </span>
-                <strong className="text-lg text-game-gold">{level}</strong>
-            </div>
-            {level < 2 ? (
-                <div className="mt-2">
-                    <div className="flex items-center justify-between gap-2 text-sm">
-                        <span>Meat needed for level 2</span>
-                        <strong>{Math.min(meat, 600)} / 600</strong>
-                    </div>
-                    <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/15">
-                        <div
-                            className="h-full rounded-full bg-game-gold transition-[width]"
-                            style={{ width: `${Math.min(100, (meat / 600) * 100)}%` }}
-                        />
-                    </div>
-                </div>
-            ) : (
-                <p className="mt-2 mb-0 text-sm text-white/70">
-                    Level 2 unlocked. Meat in storage: {meat}
-                </p>
-            )}
-        </div>
-    )
-}
-
 const SettlementStatus = ({
     game,
     humanPlayer,
@@ -465,17 +401,11 @@ const SettlementStatus = ({
                     'started',
                     'woodStockChanged',
                     'meatStockChanged',
-                    'settlementLevelChanged',
                 ],
                 refresh,
             ),
         [game],
     )
-    const level = useSyncExternalStore(
-        subscribe,
-        () => game.settlementLevel,
-    )
-
     const population = useSyncExternalStore(
         subscribe,
         () =>
@@ -508,12 +438,6 @@ const SettlementStatus = ({
     return (
         <div className="pointer-events-auto fixed top-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-4 rounded-lg bg-black/50 px-4 py-2 whitespace-nowrap backdrop-blur-[15px] max-[540px]:gap-2 max-[540px]:px-2">
             <GameClock game={game} />
-            <span aria-hidden="true" className="h-4 w-px shrink-0 bg-game-gold/60" />
-            <span className="inline-flex items-center gap-1.5 text-game-gold" title="Settlement level">
-                <Castle size={16} aria-hidden="true" />
-                <span className="max-[540px]:sr-only">Level:</span>
-                <strong className="font-semibold">{level}/4</strong>
-            </span>
             <span aria-hidden="true" className="h-4 w-px shrink-0 bg-game-gold/60" />
             <span className="inline-flex items-center gap-2">
                 <span className="inline-flex text-game-gold">
