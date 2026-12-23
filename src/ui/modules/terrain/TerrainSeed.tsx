@@ -1,5 +1,4 @@
 import { Button } from '+ui/components/base/Button'
-import { t } from '+ui/i18n'
 
 import { Copy } from 'lucide-react'
 import { useState } from 'react'
