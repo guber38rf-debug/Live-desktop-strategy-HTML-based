@@ -1,6 +1,7 @@
 import type { InteractionsManager } from '+game/player/interaction/InteractionsManager'
 import { MAX_TERRAIN_BRUSH_SIZE, type TerrainBrush } from '+game/world/TerrainStroke'
 import { Button } from '+ui/components/base/Button'
+import { t } from '+ui/i18n'
 
 import {
     ArrowDown,
@@ -83,18 +84,18 @@ export function TerrainEditor({ interactions }: { interactions?: InteractionsMan
             }}
         >
             <Icon size={18} className="shrink-0" aria-hidden="true" />
-            <span>{label}</span>
+            <span>{t(label)}</span>
         </button>
     )
 
     return (
         <div className="flex flex-col gap-3 p-4">
             <fieldset className="m-0 grid min-w-0 grid-cols-2 gap-2 border-0 p-0">
-                <legend className="mb-1.5 text-sm text-game-gold">Sculpt</legend>
+                <legend className="mb-1.5 text-sm text-game-gold">{t('Sculpt')}</legend>
                 {sculptTools.map(toolButton)}
             </fieldset>
             <fieldset className="m-0 grid min-w-0 grid-cols-2 gap-2 border-0 p-0">
-                <legend className="mb-1.5 text-sm text-game-gold">Paint</legend>
+                <legend className="mb-1.5 text-sm text-game-gold">{t('Paint')}</legend>
                 {paintTools.map(toolButton)}
             </fieldset>
             {tool === 'water' && (
@@ -107,22 +108,22 @@ export function TerrainEditor({ interactions }: { interactions?: InteractionsMan
                                 setFollowTerrain(event.currentTarget.checked)
                             }
                         />
-                        Follow terrain
+                        {t('Follow terrain')}
                     </label>
                     <span className="text-white/75">
                         {followTerrain
-                            ? 'Carves a channel that follows the slope.'
-                            : 'Keeps the starting elevation on nearby ground.'}
+                            ? t('Carves a channel that follows the slope.')
+                            : t('Keeps the starting elevation on nearby ground.')}
                     </span>
                     <span className="text-white/75">
-                        Connect water at different heights to form a waterfall.
+                        {t('Connect water at different heights to form a waterfall.')}
                     </span>
                 </div>
             )}
             {tool === 'flatten' && (
                 <div className="flex flex-wrap items-end gap-2">
                     <label className="flex flex-1 flex-col gap-1 text-sm text-game-gold">
-                        Target elevation
+                        {t('Target elevation')}
                         <input
                             type="number"
                             step="0.1"
@@ -139,13 +140,13 @@ export function TerrainEditor({ interactions }: { interactions?: InteractionsMan
                     />
                     {pickingHeight && (
                         <p role="status" className="m-0 w-full text-sm text-white/75">
-                            Click the map to pick an elevation.
+                            {t('Click the map to pick an elevation.')}
                         </p>
                     )}
                 </div>
             )}
             <BrushSlider
-                label="Brush diameter"
+                label={t('Brush diameter')}
                 value={size}
                 valueText={`${size} ${size === 1 ? 'tile' : 'tiles'}`}
                 min={1}
@@ -154,7 +155,7 @@ export function TerrainEditor({ interactions }: { interactions?: InteractionsMan
                 onChange={setSize}
             />
             <BrushSlider
-                label="Brush strength"
+                label={t('Brush strength')}
                 value={strength}
                 valueText={`${strength}%`}
                 min={5}
@@ -163,7 +164,7 @@ export function TerrainEditor({ interactions }: { interactions?: InteractionsMan
                 onChange={setStrength}
             />
             <BrushSlider
-                label="Terrain variation"
+                label={t('Terrain variation')}
                 value={noise}
                 valueText={`${noise}%`}
                 min={0}
