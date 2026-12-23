@@ -24,6 +24,7 @@ import { ActorType, actorTypesByCategory } from '+game/types'
 import { Button } from '+ui/components/base/Button'
 import { ActorIcon } from '+ui/components/icons/ActorIcon'
 import { ActorThumbnail } from '+ui/components/icons/ActorThumbnail'
+import { actorName, professionName, t } from '+ui/i18n'
 
 import { groupBy } from 'lodash'
 import { Axe, DoorClosed, DoorOpen, Hammer, X } from 'lucide-react'
@@ -36,7 +37,7 @@ interface SelectedListProps {
     humanPlayer: HumanPlayer
 }
 
-const noProfession = 'No profession'
+const noProfession = 'Без профессии'
 
 export const SelectedList = ({ humanPlayer, renderer }: SelectedListProps) => {
     const subscribe = useCallback(
@@ -76,7 +77,7 @@ export const SelectedList = ({ humanPlayer, renderer }: SelectedListProps) => {
         () =>
             Object.entries(actorTypesByCategory)
                 .map(([category, types]) => ({
-                    category,
+                    category: t(category),
                     actors: selectedTypes.filter(([type]) =>
                         (types as ActorType[]).includes(type),
                     ),
@@ -161,14 +162,14 @@ export const SelectedList = ({ humanPlayer, renderer }: SelectedListProps) => {
                                 />
                             </span>
                             {singleActor instanceof ConstructionSiteActor
-                                ? `${buildingName(singleActor.buildingType)} Construction Site`
-                                : singleActor.type}
+                                ? `${buildingName(singleActor.buildingType)} — ${t('Construction Site')}`
+                                : actorName(singleActor.type)}
                         </strong>
                         <span className="text-game-gold tabular-nums">
                             <strong className="font-bold text-game-gold tabular-nums">
                                 {singleActor.hp}/{singleActor.maxHp}
                             </strong>{' '}
-                            HP
+                            здоровье
                         </span>
                         {isHumanActor(singleActor) && (
                             <HumanDetails
@@ -242,7 +243,7 @@ export const SelectedList = ({ humanPlayer, renderer }: SelectedListProps) => {
                                             <ActorIcon type={type} />
                                         </span>
                                     }
-                                    label={`${type} (${typedActors.length})`}
+                                    label={`${actorName(type)} (${typedActors.length})`}
                                     onClick={() => selectActorsByType(type)}
                                 />
                                 <div className="flex flex-nowrap gap-2 pt-2">
@@ -261,7 +262,7 @@ export const SelectedList = ({ humanPlayer, renderer }: SelectedListProps) => {
                                                         </span>
                                                     )
                                                 }
-                                                label={`${professionType} (${count})`}
+                                                label={`${professionName(professionType)} (${count})`}
                                                 onClick={() =>
                                                     selectActorsByProfession(
                                                         typedActors,
@@ -322,17 +323,17 @@ const buildSections = Object.entries(actorTypesByCategory)
     .filter(({ options }) => options.length > 0)
 
 function buildingName(type: ConstructionType) {
-    if (type === ActorType.StoneWall) return 'Stone Wall'
-    if (type === ActorType.StoneTower) return 'Stone Tower'
-    if (type === ActorType.LargeStoneTower) return 'Large Stone Tower'
-    if (type === ActorType.StoneGate) return 'Stone Gate'
-    if (type === ActorType.TimberGate) return 'Timber Gate'
-    if (type === ActorType.Gallery) return 'Timber Gallery'
-    if (type === ActorType.StoneGallery) return 'Stone Gallery'
-    if (type === ActorType.GalleryStairs) return 'Timber Stairs'
-    if (type === ActorType.TimberSpiralStairs) return 'Timber Spiral Stairs'
-    if (type === ActorType.StoneGalleryStairs) return 'Stone Stairs'
-    return type === ActorType.WoodCamp ? 'Wood Camp' : type
+    if (type === ActorType.StoneWall) return 'Каменная стена'
+    if (type === ActorType.StoneTower) return 'Каменная башня'
+    if (type === ActorType.LargeStoneTower) return 'Большая каменная башня'
+    if (type === ActorType.StoneGate) return 'Каменные ворота'
+    if (type === ActorType.TimberGate) return 'Деревянные ворота'
+    if (type === ActorType.Gallery) return 'Деревянная галерея'
+    if (type === ActorType.StoneGallery) return 'Каменная галерея'
+    if (type === ActorType.GalleryStairs) return 'Деревянная лестница'
+    if (type === ActorType.TimberSpiralStairs) return 'Деревянная винтовая лестница'
+    if (type === ActorType.StoneGalleryStairs) return 'Каменная лестница'
+    return actorName(type)
 }
 
 const HumanDetails = ({ human, player }: { human: HumanActor; player: HumanPlayer }) => {
@@ -349,7 +350,7 @@ const HumanDetails = ({ human, player }: { human: HumanActor; player: HumanPlaye
                         <Axe size={16} aria-hidden="true" />
                     </span>
                 )}
-                {profession?.type || noProfession}
+                {profession?.type ? professionName(profession.type) : noProfession}
             </span>
         </>
     )
@@ -358,7 +359,7 @@ const HumanDetails = ({ human, player }: { human: HumanActor; player: HumanPlaye
 const GateControls = ({ gate }: { gate: GateActor }) => {
     const [open, setOpen] = useState(gate.open)
     const [occupied, setOccupied] = useState(false)
-    const action = open ? 'Close gate' : 'Open gate'
+    const action = open ? 'Закрыть ворота' : 'Открыть ворота'
     const Icon = open ? DoorClosed : DoorOpen
     return (
         <div className="pointer-events-auto ml-auto flex flex-col items-end gap-1">
@@ -373,7 +374,7 @@ const GateControls = ({ gate }: { gate: GateActor }) => {
                     setOccupied(!changed)
                 }}
             />
-            {occupied && <span role="status">Clear the gateway to close it.</span>}
+            {occupied && <span role="status">Освободите проход, чтобы закрыть ворота.</span>}
         </div>
     )
 }
@@ -406,7 +407,7 @@ const BuildControls = ({
                     {buildSections.map(({ label, options }) => (
                         <div key={label} className="flex w-full flex-col gap-2">
                             <h3 className="m-0 text-sm font-semibold text-game-gold">
-                                {label}
+                                {t(label)}
                             </h3>
                             <div className="game-build-grid">
                                 {options.map((type) => (
@@ -446,7 +447,7 @@ const SiteProgress = ({ site }: { site: ConstructionSiteActor }) => {
     const wood = useSyncExternalStore(subscribe, () => site.deliveredWood)
     return (
         <span>
-            Wood{' '}
+            Древесина{' '}
             <strong className="font-bold text-game-gold tabular-nums">
                 {wood} / {constructionCosts[site.buildingType]}
             </strong>
@@ -483,7 +484,7 @@ const CampStock = ({ camp }: { camp: WoodStorageBuilding }) => {
     const woodStock = useSyncExternalStore(subscribe, () => camp.woodStock)
     return (
         <span>
-            Wood stock:{' '}
+            Запас древесины:{' '}
             <strong className="font-bold text-game-gold tabular-nums">
                 {woodStock} / {camp.woodCapacity}
             </strong>
@@ -499,7 +500,7 @@ const HutStock = ({ hut }: { hut: HunterHutActor | GuildhallActor }) => {
     const stock = useSyncExternalStore(subscribe, () => hut.meatStock)
     return (
         <span>
-            Meat stock:{' '}
+            Запас мяса:{' '}
             <strong className="font-bold text-game-gold tabular-nums">
                 {stock} / {hut.meatCapacity}
             </strong>

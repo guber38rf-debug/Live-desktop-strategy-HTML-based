@@ -1,4 +1,5 @@
 import type { Game } from '+game/Game'
+import { t } from '+ui/i18n'
 
 import { useCallback, useSyncExternalStore } from 'react'
 
@@ -30,7 +31,7 @@ export const GameClock = ({
 
     return (
         <label className="flex flex-col gap-2 p-2">
-            Time <span className="tabular-nums">{time}</span>
+            {t('Time')} <span className="tabular-nums">{time}</span>
             <input
                 type="range"
                 min={0}
