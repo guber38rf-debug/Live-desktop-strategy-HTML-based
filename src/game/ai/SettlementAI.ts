@@ -1,6 +1,8 @@
 import { ConstructionSiteActor } from '+game/actors/buildings/construction/ConstructionSiteActor'
 import { GuildhallActor } from '+game/actors/buildings/guildhall/GuildhallActor'
 import { HunterHutActor } from '+game/actors/buildings/hunterHut/HunterHutActor'
+import { stakewallBlueprint } from '+game/actors/buildings/stakewall/StakewallBlueprint'
+import { timberGateBlueprint } from '+game/actors/buildings/timberGate/timberGateBlueprint'
 import { HumanActor } from '+game/actors/units/human/HumanActor'
 import { type Game } from '+game/Game'
 import { WoodStorageBuilding } from '+game/core/WoodStorageBuilding'
@@ -109,19 +111,19 @@ export class SettlementAI {
         }
     }
 
-    private buildPerimeter(origin: Position, radius: number, humans: HumanActor[]) {
+    private buildPerimeter(origin: Position, requestedRadius: number, humans: HumanActor[]) {
         const builders = humans.filter(
             (human) => human.profession instanceof BuilderProfession && !human.isDead(),
         )
         if (!builders.length) return false
 
-        const sides = [
-            { points: Array.from({ length: radius * 2 + 1 }, (_, i) => [origin[0] - radius + i, origin[1] - radius] as Position), gate: [origin[0], origin[1] - radius] as Position, rotation: 0 },
-            { points: Array.from({ length: radius * 2 + 1 }, (_, i) => [origin[0] + radius, origin[1] - radius + i] as Position), gate: [origin[0] + radius, origin[1]] as Position, rotation: 1 },
-            { points: Array.from({ length: radius * 2 + 1 }, (_, i) => [origin[0] + radius - i, origin[1] + radius] as Position), gate: [origin[0], origin[1] + radius] as Position, rotation: 0 },
-            { points: Array.from({ length: radius * 2 + 1 }, (_, i) => [origin[0] - radius, origin[1] + radius - i] as Position), gate: [origin[0] - radius, origin[1]] as Position, rotation: 1 },
-        ]
-
+        const [width, height] = this.game.world.getSize()
+        const maxRadius = Math.min(
+            origin[0] - 2,
+            origin[1] - 2,
+            width - origin[0] - 3,
+            height - origin[1] - 3,
+        )
         const existsAt = (type: ActorType, position: Position) =>
             this.game.actors.some((actor) => {
                 if (actor.player !== this.owner || actor.position[0] !== position[0] || actor.position[1] !== position[1]) return false
@@ -129,22 +131,45 @@ export class SettlementAI {
                     (actor instanceof ConstructionSiteActor && actor.buildingType === type)
             })
 
-        // Four centered openings leave the settlement accessible from every side.
-        for (const side of sides) {
-            if (existsAt(ActorType.TimberGate, side.gate)) continue
-            if (this.game.placeConstructionSites(builders, ActorType.TimberGate, [{ position: side.gate }], side.rotation)) return false
-            return false
-        }
+        // Move the perimeter outward when terrain, trees, or existing buildings
+        // make the requested radius impossible. Keep the chosen ring deterministic.
+        for (let radius = requestedRadius; radius <= maxRadius; radius += 2) {
+            const sides = [
+                { points: Array.from({ length: radius * 2 + 1 }, (_, i) => [origin[0] - radius + i, origin[1] - radius] as Position), gate: [origin[0], origin[1] - radius] as Position, rotation: 0 },
+                { points: Array.from({ length: radius * 2 + 1 }, (_, i) => [origin[0] + radius, origin[1] - radius + i] as Position), gate: [origin[0] + radius, origin[1]] as Position, rotation: 1 },
+                { points: Array.from({ length: radius * 2 + 1 }, (_, i) => [origin[0] + radius - i, origin[1] + radius] as Position), gate: [origin[0], origin[1] + radius] as Position, rotation: 0 },
+                { points: Array.from({ length: radius * 2 + 1 }, (_, i) => [origin[0] - radius, origin[1] + radius - i] as Position), gate: [origin[0] - radius, origin[1]] as Position, rotation: 1 },
+            ]
 
-        for (const side of sides) {
-            for (const position of side.points) {
-                if (Math.abs(position[0] - side.gate[0]) + Math.abs(position[1] - side.gate[1]) <= 1) continue
-                if (existsAt(ActorType.Stakewall, position)) continue
-                this.game.placeConstructionSites(builders, ActorType.Stakewall, [{ position }], 0)
+            const fits = sides.every((side) =>
+                (existsAt(ActorType.TimberGate, side.gate) ||
+                    this.game.canPlaceBuildings(timberGateBlueprint, [side.gate], side.rotation)) &&
+                side.points.every((position) =>
+                    Math.abs(position[0] - side.gate[0]) + Math.abs(position[1] - side.gate[1]) <= 1 ||
+                    existsAt(ActorType.Stakewall, position) ||
+                    this.game.canPlaceBuildings(stakewallBlueprint, [position], 0),
+                ),
+            )
+            if (!fits) continue
+
+            // Four centered openings leave the settlement accessible from every side.
+            for (const side of sides) {
+                if (existsAt(ActorType.TimberGate, side.gate)) continue
+                this.game.placeConstructionSites(builders, ActorType.TimberGate, [{ position: side.gate }], side.rotation)
                 return false
             }
+
+            for (const side of sides) {
+                for (const position of side.points) {
+                    if (Math.abs(position[0] - side.gate[0]) + Math.abs(position[1] - side.gate[1]) <= 1) continue
+                    if (existsAt(ActorType.Stakewall, position)) continue
+                    this.game.placeConstructionSites(builders, ActorType.Stakewall, [{ position }], 0)
+                    return false
+                }
+            }
+            return true
         }
-        return true
+        return false
     }
 
     private assignWorkers(humans: HumanActor[], guildhall: GuildhallActor) {
