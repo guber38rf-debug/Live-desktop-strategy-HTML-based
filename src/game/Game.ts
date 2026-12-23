@@ -256,6 +256,58 @@ export class Game {
         this.emitter.emit('actorRemoved', actor)
     }
 
+    public replaceBuilding(actor: BuildingActor, type: ConstructionType): BuildingActor | undefined {
+        const index = this.actors.indexOf(actor)
+        if (index === -1) return
+
+        if (actor instanceof GateActor) actor.setOpen(true)
+        this.restoreBuildingTerrain(actor)
+        this.actors.splice(index, 1)
+        this.pf.surfaces.replace(actor.id, [])
+
+        const { actorClass } = actorByType[type]
+        const replacement = new actorClass(this, actor.player, actor.position)
+        if (!isBuildingActor(replacement)) {
+            this.actors.splice(index, 0, actor)
+            this.placeBuilding(actor)
+            this.pf.update()
+            this.registerBuildingSurfaces(actor)
+            return
+        }
+
+        replacement.setRotation(actor.rotation)
+        replacement.seed = actor.seed
+        replacement.hp = replacement.maxHp * (actor.maxHp > 0 ? actor.hp / actor.maxHp : 1)
+
+        if (!this.canPlaceBuildings(replacement.blueprint, [replacement.position], replacement.rotation)) {
+            this.actors.splice(index, 0, actor)
+            this.placeBuilding(actor)
+            this.pf.update()
+            this.registerBuildingSurfaces(actor)
+            return
+        }
+
+        this.actors.splice(index, 0, replacement)
+        this.placeBuilding(replacement)
+        this.pf.update()
+        this.registerBuildingSurfaces(replacement)
+        this.resolveUnsupportedUnits()
+
+        for (const player of this.players) {
+            if (player instanceof HumanPlayer && player.selectedActors.includes(actor)) {
+                player.selectActors(
+                    player.selectedActors.map((selected) =>
+                        selected === actor ? replacement : selected,
+                    ),
+                )
+            }
+        }
+
+        this.emitter.emit('actorRemoved', actor)
+        this.emitter.emit('actorAdded', replacement)
+        return replacement
+    }
+
     public getActorById(id: string): Actor | undefined {
         return this.actors.find((actor) => actor.id === id)
     }
