@@ -54,9 +54,9 @@ function App() {
     const [rendererFailed, setRendererFailed] = useState(false)
     const [started, setStarted] = useState(false)
     const [rightMenuOpen, setRightMenuOpen] = useState(false)
-    const [mode, setMode] = useState<'showcase' | 'play'>('showcase')
+    const [mode, setMode] = useState<'showcase' | 'play'>('play')
     const isShowcase = mode === 'showcase'
-    const [gameMenuOpen, setGameMenuOpen] = useState(true)
+    const [gameMenuOpen, setGameMenuOpen] = useState(false)
     const interactionsRef = useRef<InteractionsManager | undefined>(undefined)
 
     const [forceReloadCount, setForceReloadCount] = useState(0)
@@ -143,7 +143,7 @@ function App() {
         humanPlayer.emitter.on('unselectBuilding', unselectBuilding)
 
         void renderer
-            .init(isShowcase)
+            .init(isShowcase, true)
             .then(() => {
                 if (cancelled) return
                 if (!isShowcase) {

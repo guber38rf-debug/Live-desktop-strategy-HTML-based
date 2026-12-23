@@ -29,6 +29,7 @@ export class RTSCamera implements Renderable {
     )
 
     private showcaseOrbit?: { radius: number; height: number }
+    private fixedOverview = false
     private followTarget?: () => Vector3 | undefined
     private followOrbit = new Spherical(
         7 * config.renderer.tileSize,
@@ -109,7 +110,23 @@ export class RTSCamera implements Renderable {
         this.camera.rotation.order = 'YXZ'
     }
 
-    public init(showcaseWorld?: World) {
+    public init(showcaseWorld?: World, fixedOverviewWorld?: World) {
+        if (fixedOverviewWorld) {
+            this.fixedOverview = true
+            const [width, depth] = fixedOverviewWorld.getRealSize()
+            const verticalFov = MathUtils.degToRad(this.camera.fov)
+            const horizontalFov = 2 * Math.atan(Math.tan(verticalFov / 2) * this.camera.aspect)
+            const distance = Math.max(
+                width / (2 * Math.tan(horizontalFov / 2)),
+                depth / (2 * Math.tan(verticalFov / 2)),
+            ) * 0.25
+
+            this.camera.far = Math.max(this.camera.far, distance * 3)
+            this.camera.position.set(0, distance * 0.8, distance * 0.6)
+            this.camera.lookAt(0, 0, 0)
+            return
+        }
+
         if (showcaseWorld) {
             const [width, depth] = showcaseWorld.getSize()
             const tileSize = config.renderer.tileSize
@@ -169,6 +186,8 @@ export class RTSCamera implements Renderable {
     }
 
     public render({ deltaTime, elapsedTime }: ClockInfo) {
+        if (this.fixedOverview) return
+
         if (this.showcaseOrbit) {
             const { radius, height } = this.showcaseOrbit
             const angle = Math.PI / 4 - (elapsedTime / 65) * 2 * Math.PI

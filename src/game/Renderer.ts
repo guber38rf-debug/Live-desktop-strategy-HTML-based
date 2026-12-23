@@ -117,12 +117,12 @@ export class Renderer {
         this.basicRendererList.push(this.environment, this.water)
     }
 
-    public init(showcase = false) {
+    public init(showcase = false, fixedOverview = false) {
         if (this.destroyed) return Promise.resolve()
-        return (this.initialization ??= this.initialize(showcase))
+        return (this.initialization ??= this.initialize(showcase, fixedOverview))
     }
 
-    private async initialize(showcase: boolean) {
+    private async initialize(showcase: boolean, fixedOverview: boolean) {
         this.gpuReady = this.gpu.init()
         await this.gpuReady
         if (this.destroyed) return
@@ -138,7 +138,7 @@ export class Renderer {
         this.updatePostProcessing()
 
         this.loadRenderers()
-        this.rtsCamera.init(showcase ? this.game.world : undefined)
+        this.rtsCamera.init(showcase ? this.game.world : undefined, fixedOverview ? this.game.world : undefined)
         this.ground.init()
         this.resize()
         this.clock.reset()
