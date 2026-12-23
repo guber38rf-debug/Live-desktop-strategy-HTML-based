@@ -1,6 +1,7 @@
 import { FloraSpawner } from '+game/actors/flora/FloraSpawner'
 import { hasWoodStorage, isGuildhallActor, isHunterHutActor } from '+game/actors/helpers'
 import { Game, type GameJSON } from '+game/Game'
+import { SettlementAI } from '+game/ai/SettlementAI'
 import { HumanPlayer } from '+game/player/HumanPlayer'
 import type { ControlHints } from '+game/player/interaction/ControlHints'
 import { InteractionsManager } from '+game/player/interaction/InteractionsManager'
@@ -124,6 +125,7 @@ function App() {
         const gameWindow = window as Window & { game?: Game }
         let cancelled = false
         let interactions: InteractionsManager | undefined
+        const settlementAI = isShowcase ? undefined : new SettlementAI(game, humanPlayer)
         setRenderer(undefined)
         setRendererFailed(false)
         setStarted(false)
@@ -171,6 +173,7 @@ function App() {
         return () => {
             cancelled = true
             interactionsRef.current = undefined
+            settlementAI?.destroy()
             if (gameWindow.game === game) delete gameWindow.game
             game.emitter.off('started', started)
             game.emitter.off('stopped', stopped)
