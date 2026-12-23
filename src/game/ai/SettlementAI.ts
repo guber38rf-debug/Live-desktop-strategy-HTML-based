@@ -1,14 +1,16 @@
 import { ConstructionSiteActor } from '+game/actors/buildings/construction/ConstructionSiteActor'
 import { GuildhallActor } from '+game/actors/buildings/guildhall/GuildhallActor'
+import { HunterHutActor } from '+game/actors/buildings/hunterHut/HunterHutActor'
 import { HumanActor } from '+game/actors/units/human/HumanActor'
 import { type Game } from '+game/Game'
-import { type WoodStorageBuilding } from '+game/core/WoodStorageBuilding'
+import { WoodStorageBuilding } from '+game/core/WoodStorageBuilding'
 import { BuilderProfession } from '+game/professions/BuilderProfession'
 import { GuardianProfession } from '+game/professions/GuardianProfession'
 import { HunterProfession } from '+game/professions/HunterProfession'
 import { WoodcutterProfession } from '+game/professions/WoodcutterProfession'
 import { ActorType, type Position } from '+game/types'
 import { type ConstructionType } from '+game/actors/buildings/construction/costs'
+import { type Player } from '+game/player/types'
 
 type SettlementGoals = {
     houses: number
@@ -43,7 +45,7 @@ export class SettlementAI {
 
     constructor(
         private readonly game: Game,
-        private readonly owner: GuildhallActor['player'],
+        private readonly owner: Player,
     ) {
         this.game.emitter.on('tick', this.onTick)
     }
@@ -131,16 +133,16 @@ export class SettlementAI {
         }
 
         const huts = this.game.actors.filter(
-            (actor) =>
-                actor.type === ActorType.HunterHut &&
+            (actor): actor is HunterHutActor =>
+                actor instanceof HunterHutActor &&
                 actor.player === this.owner &&
                 !actor.isDead(),
         )
         while (hunters.length < huts.length && idle.length) {
             const human = idle.shift()!
             const hut = huts[hunters.length]
-            if (!hut || !('recruitment' in hut)) break
-            ;(hut as any).recruitment.equip(human)
+            if (!hut) break
+            hut.recruitment.equip(human)
             hunters.push(human)
         }
 
@@ -164,11 +166,11 @@ export class SettlementAI {
 
     private findWoodStorage(): WoodStorageBuilding | undefined {
         return this.game.actors.find(
-            (actor) =>
+            (actor): actor is WoodStorageBuilding =>
+                actor instanceof WoodStorageBuilding &&
                 actor.player === this.owner &&
-                (actor.type === ActorType.WoodCamp || actor.type === ActorType.Guildhall) &&
                 !actor.isDead(),
-        ) as WoodStorageBuilding | undefined
+        )
     }
 
     private countBuildings(type: ActorType) {
