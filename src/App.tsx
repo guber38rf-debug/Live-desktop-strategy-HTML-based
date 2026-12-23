@@ -395,7 +395,7 @@ const SettlementLevelInfo = ({
     const subscribe = useCallback(
         (refresh: () => void) =>
             game.emitter.on(
-                ['actorAdded', 'actorRemoved', 'meatStockChanged'],
+                ['actorAdded', 'actorRemoved', 'meatStockChanged', 'settlementLevelChanged'],
                 refresh,
             ),
         [game],
@@ -465,11 +465,17 @@ const SettlementStatus = ({
                     'started',
                     'woodStockChanged',
                     'meatStockChanged',
+                    'settlementLevelChanged',
                 ],
                 refresh,
             ),
         [game],
     )
+    const level = useSyncExternalStore(
+        subscribe,
+        () => game.settlementLevel,
+    )
+
     const population = useSyncExternalStore(
         subscribe,
         () =>
@@ -502,6 +508,12 @@ const SettlementStatus = ({
     return (
         <div className="pointer-events-auto fixed top-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-4 rounded-lg bg-black/50 px-4 py-2 whitespace-nowrap backdrop-blur-[15px] max-[540px]:gap-2 max-[540px]:px-2">
             <GameClock game={game} />
+            <span aria-hidden="true" className="h-4 w-px shrink-0 bg-game-gold/60" />
+            <span className="inline-flex items-center gap-1.5 text-game-gold" title="Settlement level">
+                <Castle size={16} aria-hidden="true" />
+                <span className="max-[540px]:sr-only">Level:</span>
+                <strong className="font-semibold">{level}/4</strong>
+            </span>
             <span aria-hidden="true" className="h-4 w-px shrink-0 bg-game-gold/60" />
             <span className="inline-flex items-center gap-2">
                 <span className="inline-flex text-game-gold">
