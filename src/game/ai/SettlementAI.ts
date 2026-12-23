@@ -94,7 +94,8 @@ export class SettlementAI {
         )
         if (activeSites.length) return
 
-        this.currentLevel = this.getUnlockedLevel()
+        this.currentLevel = Math.max(this.currentLevel, this.getUnlockedLevel())
+        this.game.settlementLevel = this.currentLevel
 
         // Each economic tier is followed by its defensive perimeter before
         // the next tier is allowed to expand the settlement.
@@ -290,6 +291,7 @@ export class SettlementAI {
         for (let index = 0; index < LEVEL_GOALS.length - 1; index++) {
             const goals = LEVEL_GOALS[index]!
             if (
+                (index === 0 && this.getMeatStock() < 600) ||
                 this.countBuildings(ActorType.House) < goals.houses ||
                 this.countBuildings(ActorType.HunterHut) < goals.hunterHuts ||
                 this.countBuildings(ActorType.WoodCamp) < goals.woodCamps ||
@@ -298,6 +300,18 @@ export class SettlementAI {
             level = index + 2
         }
         return level
+    }
+
+    private getMeatStock() {
+        return this.game.actors.reduce((total, actor) => {
+            if (
+                actor.player === this.owner &&
+                (actor instanceof HunterHutActor || actor instanceof GuildhallActor)
+            ) {
+                return total + actor.meatStock
+            }
+            return total
+        }, 0)
     }
 
     private findPlacement(origin: Position, type: ConstructionType): Position | undefined {
