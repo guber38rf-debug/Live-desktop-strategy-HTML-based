@@ -19,7 +19,6 @@ import { Tabs } from '+ui/components/tabs/Tabs'
 import { useLocalStorage } from '+ui/hooks/useLocalStorage'
 import { ConfigForm } from '+ui/modules/config/ConfigForm'
 import { GameClock } from '+ui/modules/config/GameClock'
-import { ControlHintBar } from '+ui/modules/selected/ControlHintBar'
 import { SelectedList } from '+ui/modules/selected/SelectedList'
 import { SpawnList } from '+ui/modules/spawn/SpawnList'
 import { TerrainEditor } from '+ui/modules/terrain/TerrainEditor'
@@ -50,7 +49,7 @@ const gameRootEl = document.getElementById('game-root') as HTMLElement
 
 function App() {
     const [selectedBuilding, setSelectedBuilding] = useState<ActorType>()
-    const [controlHints, setControlHints] = useState<ControlHints>()
+    const [, setControlHints] = useState<ControlHints>()
     const [renderer, setRenderer] = useState<Renderer>()
     const [rendererFailed, setRendererFailed] = useState(false)
     const [started, setStarted] = useState(false)
@@ -215,7 +214,6 @@ function App() {
             )}
             {!isShowcase && !gameMenuOpen && (
                 <div className="game-selection-hud">
-                    {controlHints && <ControlHintBar hints={controlHints} />}
                     <SelectedList
                         humanPlayer={humanPlayer}
                         renderer={renderer?.game === game ? renderer : undefined}
