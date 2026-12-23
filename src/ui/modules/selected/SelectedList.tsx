@@ -86,6 +86,15 @@ export const SelectedList = ({ humanPlayer, renderer }: SelectedListProps) => {
     )
 
     const singleActor = selectedActors.length === 1 ? selectedActors[0] : undefined
+    const subscribeSettlementLevel = useCallback(
+        (refresh: () => void) =>
+            singleActor?.game.emitter.on('settlementLevelChanged', refresh) ?? (() => {}),
+        [singleActor],
+    )
+    const settlementLevel = useSyncExternalStore(
+        subscribeSettlementLevel,
+        () => singleActor?.game.settlementLevel ?? 1,
+    )
     const [showBuildPicker, setShowBuildPicker] = useState(false)
     const [showGroupBuildPicker, setShowGroupBuildPicker] = useState(false)
     const subscribePlacement = useCallback(
@@ -160,9 +169,11 @@ export const SelectedList = ({ humanPlayer, renderer }: SelectedListProps) => {
                                     }
                                 />
                             </span>
-                            {singleActor instanceof ConstructionSiteActor
-                                ? `${buildingName(singleActor.buildingType)} Construction Site`
-                                : singleActor.type}
+                            {isGuildhallActor(singleActor)
+                                ? 'Ратуша ' + settlementLevel + ' уровня'
+                                : singleActor instanceof ConstructionSiteActor
+                                  ? `${buildingName(singleActor.buildingType)} Construction Site`
+                                  : singleActor.type}
                         </strong>
                         <span className="text-game-gold tabular-nums">
                             <strong className="font-bold text-game-gold tabular-nums">
