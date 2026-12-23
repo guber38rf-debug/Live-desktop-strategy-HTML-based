@@ -21,7 +21,7 @@ export function ControlHintBar({ hints }: { hints: ControlHints }) {
             {hints.mode === 'terrain' && (
                 <span className="inline-flex items-center gap-1.5">
                     <kbd className="game-control-key">Shift</kbd>
-                    Smooth
+                    {t('Smooth')}
                 </span>
             )}
             {hints.mode === 'terrain' && hints.ctrl && (
@@ -37,10 +37,10 @@ export function ControlHintBar({ hints }: { hints: ControlHints }) {
                         <>
                             <span aria-hidden="true">+</span>
                             <MouseButton button="left" />
-                            Pick height
+                            {t('Pick height')}
                         </>
                     ) : (
-                        'Swap Raise and Lower'
+                        t('Swap Raise and Lower')
                     )}
                 </span>
             )}
@@ -65,7 +65,7 @@ export function ControlHintBar({ hints }: { hints: ControlHints }) {
             {isBuilding && (
                 <span className="inline-flex items-center gap-1.5">
                     <kbd className="game-control-key">R</kbd>
-                    Rotate building
+                    {t('Rotate building')}
                 </span>
             )}
             {hints.mode === 'idle' && !hasMouseHint && (
@@ -76,21 +76,21 @@ export function ControlHintBar({ hints }: { hints: ControlHints }) {
                         <kbd className="game-control-key" aria-label="Arrow keys">
                             ↑↓←→
                         </kbd>
-                        Pan
+                        {t('Pan')}
                     </span>
                     <span className="inline-flex items-center gap-1.5">
                         <kbd className="game-control-key">Q</kbd>
                         <kbd className="game-control-key">E</kbd>
-                        Rotate view
+                        {t('Rotate view')}
                     </span>
                     <span className="inline-flex items-center gap-1.5">
                         <kbd className="game-control-key">Z</kbd>
                         <kbd className="game-control-key">X</kbd>
-                        Tilt view
+                        {t('Tilt view')}
                     </span>
                     <span className="inline-flex items-center gap-1.5">
                         <kbd className="game-control-key">Shift</kbd>
-                        Pan faster
+                        {t('Pan faster')}
                     </span>
                 </>
             )}
