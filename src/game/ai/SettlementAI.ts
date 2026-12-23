@@ -246,8 +246,11 @@ export class SettlementAI {
     private findPlacement(origin: Position, type: ConstructionType): Position | undefined {
         const [width, height] = this.game.world.getSize()
         const candidates: { position: Position; distance: number }[] = []
+        const minRadius = type === ActorType.House
+            ? this.currentLevel >= 4 ? 34 : this.currentLevel >= 2 ? 22 : 8
+            : 8
         const maxRadius = Math.max(width, height)
-        for (let radius = 8; radius < maxRadius; radius += 2) {
+        for (let radius = minRadius; radius < maxRadius; radius += 2) {
             for (let y = Math.max(1, Math.floor(origin[1] - radius)); y < Math.min(height - 1, origin[1] + radius); y += 2) {
                 for (let x = Math.max(1, Math.floor(origin[0] - radius)); x < Math.min(width - 1, origin[0] + radius); x += 2) {
                     const distance = Math.hypot(x - origin[0], y - origin[1])
