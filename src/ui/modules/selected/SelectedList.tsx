@@ -77,7 +77,7 @@ export const SelectedList = ({ humanPlayer, renderer }: SelectedListProps) => {
         () =>
             Object.entries(actorTypesByCategory)
                 .map(([category, types]) => ({
-                    category,
+                    category: t(category),
                     actors: selectedTypes.filter(([type]) =>
                         (types as ActorType[]).includes(type),
                     ),
@@ -169,7 +169,7 @@ export const SelectedList = ({ humanPlayer, renderer }: SelectedListProps) => {
                             <strong className="font-bold text-game-gold tabular-nums">
                                 {singleActor.hp}/{singleActor.maxHp}
                             </strong>{' '}
-                            HP
+                            здоровье
                         </span>
                         {isHumanActor(singleActor) && (
                             <HumanDetails
@@ -350,7 +350,7 @@ const HumanDetails = ({ human, player }: { human: HumanActor; player: HumanPlaye
                         <Axe size={16} aria-hidden="true" />
                     </span>
                 )}
-                {profession?.type || noProfession}
+                {profession?.type ? professionName(profession.type) : noProfession}
             </span>
         </>
     )
@@ -407,7 +407,7 @@ const BuildControls = ({
                     {buildSections.map(({ label, options }) => (
                         <div key={label} className="flex w-full flex-col gap-2">
                             <h3 className="m-0 text-sm font-semibold text-game-gold">
-                                {label}
+                                {t(label)}
                             </h3>
                             <div className="game-build-grid">
                                 {options.map((type) => (
