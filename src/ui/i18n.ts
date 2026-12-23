@@ -1,5 +1,4 @@
 import { ActorType } from '+game/types'
-import { ProfessionType } from '+game/professions/types'
 
 const words: Record<string, string> = {
     'Continue': 'Продолжить',
