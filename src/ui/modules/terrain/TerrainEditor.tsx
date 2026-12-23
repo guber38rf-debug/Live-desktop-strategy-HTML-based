@@ -148,7 +148,7 @@ export function TerrainEditor({ interactions }: { interactions?: InteractionsMan
             <BrushSlider
                 label={t('Brush diameter')}
                 value={size}
-                valueText={`${size} ${size === 1 ? 'tile' : 'tiles'}`}
+                valueText={`${size} ${size === 1 ? 'клетка' : size < 5 ? 'клетки' : 'клеток'}`}
                 min={1}
                 max={MAX_TERRAIN_BRUSH_SIZE}
                 step={2}
