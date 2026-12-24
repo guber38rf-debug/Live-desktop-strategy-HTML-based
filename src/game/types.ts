@@ -16,6 +16,7 @@ export enum ActorType {
     House = 'House',
     WoodCamp = 'WoodCamp',
     HunterHut = 'HunterHut',
+    FishingHut = 'FishingHut',
     Barracks = 'Barracks',
     Stakewall = 'Stakewall',
     StoneWall = 'StoneWall',
@@ -47,6 +48,7 @@ export const actorTypesByCategory = {
         ActorType.House,
         ActorType.WoodCamp,
         ActorType.HunterHut,
+        ActorType.FishingHut,
         ActorType.Barracks,
     ],
     'Timber fortifications': [
