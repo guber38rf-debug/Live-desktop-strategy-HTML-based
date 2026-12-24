@@ -181,6 +181,7 @@ export class Game {
         )
         this.pf.tick()
         this.wildlife?.tick(deltaMs)
+        this.world.tickFishing(deltaMs)
         // Reuse snapshots while preserving iteration if actors are added,
         // removed, or replaced during a tick. Nested ticks get their own buffer.
         const snapshotDepth = this.actorTickDepth++
