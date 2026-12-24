@@ -1,42 +1,46 @@
 import { ConstructionSiteActor } from '+game/actors/buildings/construction/ConstructionSiteActor'
+import { type ConstructionType } from '+game/actors/buildings/construction/costs'
+import { FishingHutActor } from '+game/actors/buildings/fishingHut/FishingHutActor'
 import { GuildhallActor } from '+game/actors/buildings/guildhall/GuildhallActor'
 import { guildhallBlueprint } from '+game/actors/buildings/guildhall/GuildhallBlueprint'
 import { HunterHutActor } from '+game/actors/buildings/hunterHut/HunterHutActor'
-import { StoneWallActor } from '+game/actors/buildings/stoneWall/StoneWallActor'
-import { StoneGateActor } from '+game/actors/buildings/stoneGate/StoneGateActor'
-import { stakewallBlueprint } from '+game/actors/buildings/stakewall/StakewallBlueprint'
 import { StakewallActor } from '+game/actors/buildings/stakewall/StakewallActor'
-import { timberGateBlueprint } from '+game/actors/buildings/timberGate/timberGateBlueprint'
+import { stakewallBlueprint } from '+game/actors/buildings/stakewall/StakewallBlueprint'
+import { StoneGateActor } from '+game/actors/buildings/stoneGate/StoneGateActor'
+import { StoneWallActor } from '+game/actors/buildings/stoneWall/StoneWallActor'
 import { TimberGateActor } from '+game/actors/buildings/timberGate/TimberGateActor'
+import { timberGateBlueprint } from '+game/actors/buildings/timberGate/timberGateBlueprint'
 import { HumanActor } from '+game/actors/units/human/HumanActor'
-import { type Game } from '+game/Game'
 import { WoodStorageBuilding } from '+game/core/WoodStorageBuilding'
+import { type Game } from '+game/Game'
+import { type Player } from '+game/player/types'
 import { BuilderProfession } from '+game/professions/BuilderProfession'
+import { FishingProfession } from '+game/professions/FishingProfession'
 import { GuardianProfession } from '+game/professions/GuardianProfession'
 import { HunterProfession } from '+game/professions/HunterProfession'
 import { WoodcutterProfession } from '+game/professions/WoodcutterProfession'
 import { ActorType, type Position } from '+game/types'
-import { type ConstructionType } from '+game/actors/buildings/construction/costs'
-import { type Player } from '+game/player/types'
 
 type SettlementGoals = {
     houses: number
     hunterHuts: number
+    fishingHuts: number
     woodCamps: number
     barracks: number
 }
 
 const LEVEL_GOALS: SettlementGoals[] = [
-    { houses: 5, hunterHuts: 1, woodCamps: 1, barracks: 1 },
-    { houses: 10, hunterHuts: 2, woodCamps: 2, barracks: 1 },
-    { houses: 20, hunterHuts: 4, woodCamps: 2, barracks: 1 },
-    { houses: 25, hunterHuts: 5, woodCamps: 2, barracks: 1 },
+    { houses: 5, hunterHuts: 1, fishingHuts: 1, woodCamps: 1, barracks: 1 },
+    { houses: 10, hunterHuts: 2, fishingHuts: 2, woodCamps: 2, barracks: 1 },
+    { houses: 20, hunterHuts: 4, fishingHuts: 3, woodCamps: 2, barracks: 1 },
+    { houses: 25, hunterHuts: 5, fishingHuts: 4, woodCamps: 2, barracks: 1 },
 ]
 
 const BUILD_ORDER: { type: ConstructionType; key: keyof SettlementGoals }[] = [
     { type: ActorType.WoodCamp, key: 'woodCamps' },
     { type: ActorType.HunterHut, key: 'hunterHuts' },
     { type: ActorType.Barracks, key: 'barracks' },
+    { type: ActorType.FishingHut, key: 'fishingHuts' },
     { type: ActorType.House, key: 'houses' },
 ]
 
@@ -88,7 +92,8 @@ export class SettlementAI {
             return
         }
 
-        const humans = this.game.findActorsByType(ActorType.Human)
+        const humans = this.game
+            .findActorsByType(ActorType.Human)
             .filter((actor): actor is HumanActor => actor instanceof HumanActor)
             .filter((actor) => actor.player === this.owner && !actor.isDead())
 
@@ -96,8 +101,7 @@ export class SettlementAI {
 
         const activeSites = this.game.actors.filter(
             (actor) =>
-                actor instanceof ConstructionSiteActor &&
-                actor.player === this.owner,
+                actor instanceof ConstructionSiteActor && actor.player === this.owner,
         )
         if (activeSites.length) return
 
@@ -106,21 +110,39 @@ export class SettlementAI {
 
         // Each economic tier is followed by its defensive perimeter before
         // the next tier is allowed to expand the settlement.
-        if (this.currentLevel >= 2 && !this.buildPerimeter(guildhall.position, 18, humans)) return
-        if (this.currentLevel >= 4 && !this.buildPerimeter(guildhall.position, 30, humans)) return
+        if (
+            this.currentLevel >= 2 &&
+            !this.buildPerimeter(guildhall.position, 18, humans)
+        )
+            return
+        if (
+            this.currentLevel >= 4 &&
+            !this.buildPerimeter(guildhall.position, 30, humans)
+        )
+            return
         if (this.currentLevel >= 4 && !this.upgradePalisades()) return
 
         const goals = LEVEL_GOALS[this.currentLevel - 1]!
 
         for (const { type, key } of BUILD_ORDER) {
             if (this.countBuildings(type) >= goals[key]) continue
+            if (type === ActorType.FishingHut) {
+                const grounds = this.game.world.getFishingGrounds()
+                if (
+                    !grounds.some(
+                        (ground) => ground.stock > 0 && ground.shorePositions.length > 0,
+                    )
+                )
+                    continue
+            }
             const builders = humans.filter(
                 (human) => human.profession instanceof BuilderProfession,
             )
             if (!builders.length) return
 
-            this.findPlacement(guildhall.position, type)
-            return
+            const placement = this.findPlacement(guildhall.position, type)
+            if (placement) return
+            if (type !== ActorType.FishingHut) return
         }
     }
 
@@ -145,12 +167,20 @@ export class SettlementAI {
                     x <= Math.min(width - 1, centerX + radius);
                     x++
                 ) {
-                    if (Math.max(Math.abs(x - centerX), Math.abs(y - centerY)) !== radius) continue
+                    if (Math.max(Math.abs(x - centerX), Math.abs(y - centerY)) !== radius)
+                        continue
 
                     const position: Position = [x, y]
 
                     for (let rotation = 0; rotation < 4; rotation++) {
-                        if (!this.game.canPlaceBuildings(guildhallBlueprint, [position], rotation)) continue
+                        if (
+                            !this.game.canPlaceBuildings(
+                                guildhallBlueprint,
+                                [position],
+                                rotation,
+                            )
+                        )
+                            continue
 
                         const guildhall = this.game.spawnActor(
                             GuildhallActor,
@@ -175,7 +205,11 @@ export class SettlementAI {
         )
     }
 
-    private buildPerimeter(origin: Position, requestedRadius: number, humans: HumanActor[]) {
+    private buildPerimeter(
+        origin: Position,
+        requestedRadius: number,
+        humans: HumanActor[],
+    ) {
         const builders = humans.filter(
             (human) => human.profession instanceof BuilderProfession && !human.isDead(),
         )
@@ -190,46 +224,113 @@ export class SettlementAI {
         )
         const existsAt = (type: ActorType, position: Position) =>
             this.game.actors.some((actor) => {
-                if (actor.player !== this.owner || actor.position[0] !== position[0] || actor.position[1] !== position[1]) return false
-                return actor.type === type ||
+                if (
+                    actor.player !== this.owner ||
+                    actor.position[0] !== position[0] ||
+                    actor.position[1] !== position[1]
+                )
+                    return false
+                return (
+                    actor.type === type ||
                     (type === ActorType.Stakewall && actor instanceof StoneWallActor) ||
                     (type === ActorType.TimberGate && actor instanceof StoneGateActor) ||
-                    (actor instanceof ConstructionSiteActor && actor.buildingType === type)
+                    (actor instanceof ConstructionSiteActor &&
+                        actor.buildingType === type)
+                )
             })
 
         // Move the perimeter outward when terrain, trees, or existing buildings
         // make the requested radius impossible. Keep the chosen ring deterministic.
         for (let radius = requestedRadius; radius <= maxRadius; radius += 2) {
             const sides = [
-                { points: Array.from({ length: radius * 2 + 1 }, (_, i) => [origin[0] - radius + i, origin[1] - radius] as Position), gate: [origin[0], origin[1] - radius] as Position, rotation: 0 },
-                { points: Array.from({ length: radius * 2 + 1 }, (_, i) => [origin[0] + radius, origin[1] - radius + i] as Position), gate: [origin[0] + radius, origin[1]] as Position, rotation: 1 },
-                { points: Array.from({ length: radius * 2 + 1 }, (_, i) => [origin[0] + radius - i, origin[1] + radius] as Position), gate: [origin[0], origin[1] + radius] as Position, rotation: 2 },
-                { points: Array.from({ length: radius * 2 + 1 }, (_, i) => [origin[0] - radius, origin[1] + radius - i] as Position), gate: [origin[0] - radius, origin[1]] as Position, rotation: 3 },
+                {
+                    points: Array.from(
+                        { length: radius * 2 + 1 },
+                        (_, i) =>
+                            [origin[0] - radius + i, origin[1] - radius] as Position,
+                    ),
+                    gate: [origin[0], origin[1] - radius] as Position,
+                    rotation: 0,
+                },
+                {
+                    points: Array.from(
+                        { length: radius * 2 + 1 },
+                        (_, i) =>
+                            [origin[0] + radius, origin[1] - radius + i] as Position,
+                    ),
+                    gate: [origin[0] + radius, origin[1]] as Position,
+                    rotation: 1,
+                },
+                {
+                    points: Array.from(
+                        { length: radius * 2 + 1 },
+                        (_, i) =>
+                            [origin[0] + radius - i, origin[1] + radius] as Position,
+                    ),
+                    gate: [origin[0], origin[1] + radius] as Position,
+                    rotation: 2,
+                },
+                {
+                    points: Array.from(
+                        { length: radius * 2 + 1 },
+                        (_, i) =>
+                            [origin[0] - radius, origin[1] + radius - i] as Position,
+                    ),
+                    gate: [origin[0] - radius, origin[1]] as Position,
+                    rotation: 3,
+                },
             ]
 
-            const fits = sides.every((side) =>
-                (existsAt(ActorType.TimberGate, side.gate) ||
-                    this.game.canPlaceBuildings(timberGateBlueprint, [side.gate], side.rotation)) &&
-                side.points.every((position) =>
-                    Math.abs(position[0] - side.gate[0]) + Math.abs(position[1] - side.gate[1]) <= 1 ||
-                    existsAt(ActorType.Stakewall, position) ||
-                    this.game.canPlaceBuildings(stakewallBlueprint, [position], 0),
-                ),
+            const fits = sides.every(
+                (side) =>
+                    (existsAt(ActorType.TimberGate, side.gate) ||
+                        this.game.canPlaceBuildings(
+                            timberGateBlueprint,
+                            [side.gate],
+                            side.rotation,
+                        )) &&
+                    side.points.every(
+                        (position) =>
+                            Math.abs(position[0] - side.gate[0]) +
+                                Math.abs(position[1] - side.gate[1]) <=
+                                1 ||
+                            existsAt(ActorType.Stakewall, position) ||
+                            this.game.canPlaceBuildings(
+                                stakewallBlueprint,
+                                [position],
+                                0,
+                            ),
+                    ),
             )
             if (!fits) continue
 
             // Four centered openings leave the settlement accessible from every side.
             for (const side of sides) {
                 if (existsAt(ActorType.TimberGate, side.gate)) continue
-                this.game.placeConstructionSites(builders, ActorType.TimberGate, [{ position: side.gate }], side.rotation)
+                this.game.placeConstructionSites(
+                    builders,
+                    ActorType.TimberGate,
+                    [{ position: side.gate }],
+                    side.rotation,
+                )
                 return false
             }
 
             for (const side of sides) {
                 for (const position of side.points) {
-                    if (Math.abs(position[0] - side.gate[0]) + Math.abs(position[1] - side.gate[1]) <= 1) continue
+                    if (
+                        Math.abs(position[0] - side.gate[0]) +
+                            Math.abs(position[1] - side.gate[1]) <=
+                        1
+                    )
+                        continue
                     if (existsAt(ActorType.Stakewall, position)) continue
-                    this.game.placeConstructionSites(builders, ActorType.Stakewall, [{ position }], 0)
+                    this.game.placeConstructionSites(
+                        builders,
+                        ActorType.Stakewall,
+                        [{ position }],
+                        0,
+                    )
                     return false
                 }
             }
@@ -278,6 +379,15 @@ export class SettlementAI {
         )
         const idle = humans.filter((human) => !human.profession)
 
+        const fishingHuts = this.game.actors.filter(
+            (actor): actor is FishingHutActor =>
+                actor instanceof FishingHutActor &&
+                actor.player === this.owner &&
+                !actor.isDead(),
+        )
+        const fishers = humans.filter(
+            (human) => human.profession instanceof FishingProfession,
+        )
         while (builders.length < 2 && idle.length) {
             const human = idle.shift()!
             human.setProfession(new BuilderProfession(this.game, human))
@@ -306,6 +416,38 @@ export class SettlementAI {
             hunters.push(human)
         }
 
+        const assignedFishers = new Set<HumanActor>()
+        const assignedHutIds = new Set<string>()
+
+        // Preserve fishers already assigned to their own living huts.
+        for (const hut of fishingHuts) {
+            const existing = fishers.find(
+                (human) =>
+                    !assignedFishers.has(human) &&
+                    human.profession instanceof FishingProfession &&
+                    human.profession.hutId === hut.id,
+            )
+
+            if (existing) {
+                assignedFishers.add(existing)
+                assignedHutIds.add(hut.id)
+            }
+        }
+
+        // Fill vacant huts with unassigned fishers before recruiting idle villagers.
+        for (const hut of fishingHuts) {
+            if (assignedHutIds.has(hut.id)) continue
+
+            const replacement =
+                fishers.find((human) => !assignedFishers.has(human)) ?? idle.shift()
+
+            if (replacement) {
+                hut.recruitment.equip(replacement)
+                assignedFishers.add(replacement)
+                assignedHutIds.add(hut.id)
+            }
+        }
+
         const barracks = this.game.actors.find(
             (actor) =>
                 actor.type === ActorType.Barracks &&
@@ -320,7 +462,8 @@ export class SettlementAI {
         const woodStorage = this.findWoodStorage() ?? guildhall
         for (const human of woodcutters) {
             const profession = human.profession
-            if (profession instanceof WoodcutterProfession) profession.setCamp(woodStorage)
+            if (profession instanceof WoodcutterProfession)
+                profession.setCamp(woodStorage)
         }
     }
 
@@ -337,10 +480,7 @@ export class SettlementAI {
         return this.game.actors.filter((actor) => {
             if (actor.player !== this.owner) return false
             if (actor.type === type) return true
-            return (
-                actor instanceof ConstructionSiteActor &&
-                actor.buildingType === type
-            )
+            return actor instanceof ConstructionSiteActor && actor.buildingType === type
         }).length
     }
 
@@ -354,7 +494,8 @@ export class SettlementAI {
                 this.countBuildings(ActorType.HunterHut) < goals.hunterHuts ||
                 this.countBuildings(ActorType.WoodCamp) < goals.woodCamps ||
                 this.countBuildings(ActorType.Barracks) < goals.barracks
-            ) break
+            )
+                break
             level = index + 2
         }
         return level
@@ -372,13 +513,33 @@ export class SettlementAI {
         }, 0)
     }
 
-    private findPlacement(origin: Position, type: ConstructionType): Position | undefined {
+    private findPlacement(
+        origin: Position,
+        type: ConstructionType,
+    ): Position | undefined {
         const [width, height] = this.game.world.getSize()
         const candidates: { position: Position; distance: number }[] = []
-        const minRadius = type === ActorType.House
-            ? this.currentLevel >= 4 ? 34 : this.currentLevel >= 2 ? 22 : 8
-            : 8
+        const minRadius =
+            type === ActorType.House
+                ? this.currentLevel >= 4
+                    ? 34
+                    : this.currentLevel >= 2
+                      ? 22
+                      : 8
+                : 8
         const maxRadius = Math.max(width, height)
+        const fishingGrounds =
+            type === ActorType.FishingHut
+                ? this.game.world
+                      .getFishingGrounds()
+                      .filter(
+                          (ground) =>
+                              ground.stock > 0 && ground.shorePositions.length > 0,
+                      )
+                : []
+        const fishingShorePositions = fishingGrounds.flatMap(
+            (ground) => ground.shorePositions,
+        )
 
         // The builder list stays unchanged during a placement search.
         // Collect it once instead of rebuilding it for every candidate tile.
@@ -395,16 +556,56 @@ export class SettlementAI {
         if (!builders.length) return undefined
 
         for (let radius = minRadius; radius < maxRadius; radius += 2) {
-            for (let y = Math.max(1, Math.floor(origin[1] - radius)); y < Math.min(height - 1, origin[1] + radius); y += 2) {
-                for (let x = Math.max(1, Math.floor(origin[0] - radius)); x < Math.min(width - 1, origin[0] + radius); x += 2) {
+            for (
+                let y = Math.max(1, Math.floor(origin[1] - radius));
+                y < Math.min(height - 1, origin[1] + radius);
+                y += 2
+            ) {
+                for (
+                    let x = Math.max(1, Math.floor(origin[0] - radius));
+                    x < Math.min(width - 1, origin[0] + radius);
+                    x += 2
+                ) {
                     const distance = Math.hypot(x - origin[0], y - origin[1])
                     if (distance < radius - 2 || distance > radius + 2) continue
+                    if (
+                        type === ActorType.FishingHut &&
+                        !fishingShorePositions.some(
+                            ([shoreX, shoreY]) =>
+                                Math.hypot(x - shoreX, y - shoreY) <= 10,
+                        )
+                    )
+                        continue
                     candidates.push({ position: [x, y], distance })
                 }
             }
             candidates.sort((a, b) => a.distance - b.distance)
             for (const candidate of candidates) {
                 for (let rotation = 0; rotation < 4; rotation++) {
+                    if (type === ActorType.FishingHut) {
+                        const offsets: Position[] = [
+                            [0, 3],
+                            [-2, 0],
+                            [1, -2],
+                            [3, 1],
+                        ]
+                        const [dx, dy] = offsets[rotation]!
+                        const deliveryPosition: Position = [
+                            candidate.position[0] + dx,
+                            candidate.position[1] + dy,
+                        ]
+
+                        const route = this.game.pf.findRoute(
+                            deliveryPosition,
+                            fishingGrounds.map((ground) => ({
+                                target: ground,
+                                positions: ground.shorePositions,
+                            })),
+                            false,
+                        )
+                        if (!route) continue
+                    }
+
                     if (
                         this.game.placeConstructionSites(
                             builders,
@@ -413,7 +614,8 @@ export class SettlementAI {
                             rotation,
                             4,
                         )
-                    ) return candidate.position
+                    )
+                        return candidate.position
                 }
             }
             candidates.length = 0
