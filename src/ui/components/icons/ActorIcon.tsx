@@ -23,6 +23,7 @@ const icons = {
     [ActorType.House]: House,
     [ActorType.WoodCamp]: Warehouse,
     [ActorType.HunterHut]: House,
+    [ActorType.FishingHut]: Warehouse,
     [ActorType.Barracks]: Castle,
     [ActorType.Stakewall]: Fence,
     [ActorType.StoneWall]: Castle,

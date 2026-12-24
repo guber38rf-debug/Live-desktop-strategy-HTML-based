@@ -25,7 +25,9 @@ import { GuildhallRenderer } from './buildings/guildhall/GuildhallRenderer'
 import { HouseActor } from './buildings/house/HouseActor'
 import { HouseRenderer } from './buildings/house/HouseRenderer'
 import { HunterHutActor } from './buildings/hunterHut/HunterHutActor'
+import { FishingHutActor } from './buildings/fishingHut/FishingHutActor'
 import { HunterHutRenderer } from './buildings/hunterHut/HunterHutRenderer'
+import { FishingHutRenderer } from './buildings/fishingHut/FishingHutRenderer'
 import { StakewallActor } from './buildings/stakewall/StakewallActor'
 import { StakewallRenderer } from './buildings/stakewall/StakewallRenderer'
 import { StoneGateActor, StoneGateRenderer } from './buildings/stoneGate/StoneGateActor'
@@ -61,6 +63,7 @@ export const actorRenderers = [
     HumanRenderer,
     WoodCampRenderer,
     HunterHutRenderer,
+    FishingHutRenderer,
     BarracksRenderer,
     StakewallRenderer,
     StoneWallRenderer,
@@ -101,6 +104,10 @@ export const actorByType: Record<
     [ActorType.HunterHut]: {
         actorClass: HunterHutActor,
         blueprint: buildingBlueprints[ActorType.HunterHut],
+    },
+    [ActorType.FishingHut]: {
+        actorClass: FishingHutActor,
+        blueprint: buildingBlueprints[ActorType.FishingHut],
     },
     [ActorType.WoodCamp]: {
         actorClass: WoodCampActor,

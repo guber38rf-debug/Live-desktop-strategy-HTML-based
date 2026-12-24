@@ -9,6 +9,7 @@ import { ConstructionSiteActor } from './actors/buildings/construction/Construct
 import { type ConstructionType } from './actors/buildings/construction/costs'
 import type { GuildhallActor } from './actors/buildings/guildhall/GuildhallActor'
 import type { HunterHutActor } from './actors/buildings/hunterHut/HunterHutActor'
+import { FishingHutActor } from './actors/buildings/fishingHut/FishingHutActor'
 import { GateActor } from './actors/buildings/gate/GateActor'
 import { BushActor } from './actors/flora/bush/BushActor'
 import type { TreeActor } from './actors/flora/tree/TreeActor'
@@ -66,7 +67,11 @@ export class Game {
     public readonly projectiles = new Projectiles()
     public readonly wildlife?: WildlifePopulation
     loop: any
+    public settlementLevel = 1
+    public speedMultiplier = 1
     private clockMinutes = 8 * 60
+    private actorTickDepth = 0
+    private actorTickSnapshots: Actor[][] = []
 
     public emitter = new Emitter<{
         tick: undefined
@@ -78,11 +83,27 @@ export class Game {
         equipmentChanged: HumanActor
         woodStockChanged: WoodStorageBuilding
         meatStockChanged: HunterHutActor | GuildhallActor
+        fishStockChanged: FishingHutActor
+        settlementLevelChanged: number
+        speedChanged: undefined
         constructionProgress: ConstructionSiteActor
         professionChanged: HumanActor
         started: undefined
         stopped: undefined
     }>('Game')
+
+    public setSpeedMultiplier(speed: number) {
+        if (![1, 5, 10, 50].includes(speed) || speed === this.speedMultiplier) return
+        this.speedMultiplier = speed
+        this.emitter.emit('speedChanged')
+    }
+
+    public setSettlementLevel(level: number) {
+        const nextLevel = Math.max(this.settlementLevel, Math.min(4, Math.floor(level)))
+        if (nextLevel === this.settlementLevel) return
+        this.settlementLevel = nextLevel
+        this.emitter.emit('settlementLevelChanged', nextLevel)
+    }
 
     constructor(
         public world: World,
@@ -99,8 +120,11 @@ export class Game {
         let previousTick = performance.now()
         this.loop = setInterval(() => {
             const now = performance.now()
-            this.tick(now - previousTick)
+            const elapsed = now - previousTick
             previousTick = now
+            for (let step = 0; step < this.speedMultiplier; step++) {
+                this.tick(elapsed)
+            }
         }, config.core.tickTime)
 
         this.world.emitter.on('tailUpdate', this.refreshTerrain)
@@ -145,7 +169,7 @@ export class Game {
                     Math.floor((next - minute) / DAY_MINUTES) -
                     Math.floor((previous - minute) / DAY_MINUTES)
             }
-            if (meals > 0) this.consumeMealMeat(meals)
+            if (meals > 0) this.consumeMealFood(meals)
         }
         for (const [id, corpse] of this.corpses) {
             corpse.ageMs += Math.max(0, deltaMs)
@@ -159,21 +183,38 @@ export class Game {
         )
         this.pf.tick()
         this.wildlife?.tick(deltaMs)
-        // Combat can remove a unit while other actors still have this tick to run.
-        for (const actor of [...this.actors]) {
-            if (actor.isDead() && isWalkableActor(actor)) continue
-            actor.tick()
+        this.world.tickFishing(deltaMs)
+        // Reuse snapshots while preserving iteration if actors are added,
+        // removed, or replaced during a tick. Nested ticks get their own buffer.
+        const snapshotDepth = this.actorTickDepth++
+        const snapshot =
+            this.actorTickSnapshots[snapshotDepth] ??
+            (this.actorTickSnapshots[snapshotDepth] = [])
+        snapshot.length = 0
+        for (const actor of this.actors) snapshot.push(actor)
+
+        try {
+            for (const actor of snapshot) {
+                if (actor.isDead() && isWalkableActor(actor)) continue
+                actor.tick()
+            }
+        } finally {
+            snapshot.length = 0
+            this.actorTickDepth--
         }
         this.emitter.emit('tick')
     }
 
-    private consumeMealMeat(meals: number): void {
+    private consumeMealFood(meals: number): void {
         const demand = new Map<Player, number>()
+
         for (const actor of this.actors) {
             if (isHumanActor(actor) && !actor.isDead()) {
                 demand.set(actor.player, (demand.get(actor.player) ?? 0) + meals)
             }
         }
+
+        // Сохраняем прежний приоритет: сначала расходуется мясо.
         for (const actor of this.actors) {
             const remaining = demand.get(actor.player) ?? 0
             if (
@@ -182,6 +223,19 @@ export class Game {
                 !actor.isDead()
             ) {
                 demand.set(actor.player, remaining - actor.withdrawMeat(remaining))
+            }
+        }
+
+        // Если мяса не хватило, недостающая еда покрывается рыбой.
+        for (const actor of this.actors) {
+            if (!(actor instanceof FishingHutActor) || actor.isDead()) continue
+
+            const remaining = demand.get(actor.player) ?? 0
+            if (remaining > 0) {
+                demand.set(
+                    actor.player,
+                    remaining - actor.withdrawFish(remaining),
+                )
             }
         }
     }
@@ -254,6 +308,58 @@ export class Game {
             }
         }
         this.emitter.emit('actorRemoved', actor)
+    }
+
+    public replaceBuilding(actor: BuildingActor, type: ConstructionType): BuildingActor | undefined {
+        const index = this.actors.indexOf(actor)
+        if (index === -1) return
+
+        if (actor instanceof GateActor) actor.setOpen(true)
+        this.restoreBuildingTerrain(actor)
+        this.actors.splice(index, 1)
+        this.pf.surfaces.replace(actor.id, [])
+
+        const { actorClass } = actorByType[type]
+        const replacement = new actorClass(this, actor.player, actor.position)
+        if (!isBuildingActor(replacement)) {
+            this.actors.splice(index, 0, actor)
+            this.placeBuilding(actor)
+            this.pf.update()
+            this.registerBuildingSurfaces(actor)
+            return
+        }
+
+        replacement.setRotation(actor.rotation)
+        replacement.seed = actor.seed
+        replacement.hp = replacement.maxHp * (actor.maxHp > 0 ? actor.hp / actor.maxHp : 1)
+
+        if (!this.canPlaceBuildings(replacement.blueprint, [replacement.position], replacement.rotation)) {
+            this.actors.splice(index, 0, actor)
+            this.placeBuilding(actor)
+            this.pf.update()
+            this.registerBuildingSurfaces(actor)
+            return
+        }
+
+        this.actors.splice(index, 0, replacement)
+        this.placeBuilding(replacement)
+        this.pf.update()
+        this.registerBuildingSurfaces(replacement)
+        this.resolveUnsupportedUnits()
+
+        for (const player of this.players) {
+            if (player instanceof HumanPlayer && player.selectedActors.includes(actor)) {
+                player.selectActors(
+                    player.selectedActors.map((selected) =>
+                        selected === actor ? replacement : selected,
+                    ),
+                )
+            }
+        }
+
+        this.emitter.emit('actorRemoved', actor)
+        this.emitter.emit('actorAdded', replacement)
+        return replacement
     }
 
     public getActorById(id: string): Actor | undefined {
@@ -394,6 +500,7 @@ export class Game {
         blueprint: ActorBlueprint,
         positions: Position[],
         rotation: number,
+        minimumSpacing = 0,
     ) {
         const proposed = new Set<string>()
         for (const position of positions) {
@@ -411,17 +518,28 @@ export class Game {
             }
         }
 
+        const spacing = Math.max(0, Math.floor(minimumSpacing))
+
         return !this.actors.some((actor) => {
             if (actor.type === ActorType.Tree)
                 return proposed.has(actor.position.join(','))
-            return (
-                isBuildingActor(actor) &&
-                this.buildingTiles(actor.blueprint, actor.position, actor.rotation).some(
-                    ([position, TileClass]) =>
-                        occupiesBuildingSpace(TileClass) &&
-                        proposed.has(position.join(',')),
-                )
-            )
+            if (!isBuildingActor(actor)) return false
+
+            return this.buildingTiles(
+                actor.blueprint,
+                actor.position,
+                actor.rotation,
+            ).some(([position, TileClass]) => {
+                if (!occupiesBuildingSpace(TileClass)) return false
+
+                const [x, y] = position
+                for (let dy = -spacing; dy <= spacing; dy++) {
+                    for (let dx = -spacing; dx <= spacing; dx++) {
+                        if (proposed.has(`${x + dx},${y + dy}`)) return true
+                    }
+                }
+                return false
+            })
         })
     }
 
@@ -430,6 +548,7 @@ export class Game {
         type: ConstructionType,
         placements: { position: Position; seed?: number }[],
         rotation: number,
+        minimumSpacing = 0,
     ) {
         const available = (Array.isArray(builders) ? builders : [builders]).filter(
             (builder) => !builder.isDead() && this.getActorById(builder.id) === builder,
@@ -442,6 +561,7 @@ export class Game {
                 blueprint,
                 placements.map(({ position }) => position),
                 rotation,
+                minimumSpacing,
             )
         ) {
             return false
@@ -709,6 +829,7 @@ export class Game {
         return {
             world: this.world.toJSON(),
             timeOfDay: this.clockMinutes,
+            settlementLevel: this.settlementLevel,
             wildlife: this.wildlife?.toJSON(),
             constructionTerrainDeferred: true,
             buildingTerrainOwners: true,
@@ -728,6 +849,7 @@ export class Game {
         const players = json.players.map((player) => playerFromJSON(player))
 
         const game = new Game(world, players)
+        game.settlementLevel = json.settlementLevel ?? 1
         if (json.wildlife) game.wildlife?.restore(json.wildlife)
         if (json.timeOfDay !== undefined) game.setTimeOfDay(json.timeOfDay)
 
@@ -816,6 +938,7 @@ export interface GameJSON {
     world: WordJSON
     corpses?: CorpseJSON[]
     timeOfDay?: number
+    settlementLevel?: number
     wildlife?: WildlifeJSON
     constructionTerrainDeferred?: true
     buildingTerrainOwners?: true

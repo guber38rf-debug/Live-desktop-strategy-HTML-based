@@ -6,12 +6,14 @@ import { createOriginalWaterLevels } from './originalWaterLevels'
 import { getTileByJSON, type Tile } from './Tile'
 import { type TileGrid, type TileJSON, TileType } from './types'
 import { MAX_PAINTED_WATER_DEPTH, type TerrainWaterEdit, type WaterRegion } from './water'
+import { FishingGrounds, type FishingGroundsJSON } from './FishingGrounds'
 
 export interface WordJSON {
     tiles: TileJSON[][]
     waterRegions?: WaterRegion[]
     terrainWater?: TerrainWaterEdit[]
     seed?: number
+    fishStocks?: FishingGroundsJSON
 }
 
 // Covers the shelf footprint, shifted copies of cliff faces, and their approaches.
@@ -29,6 +31,7 @@ export class World {
     private readonly tileChangeTrackers = new Set<Set<number>>()
     private readonly terrainWater = new Map<number, number | null>()
     private originalWaterLevels?: ReadonlyMap<number, number>
+    private readonly fishing: FishingGrounds
 
     public get batchingTiles() {
         return this.tileBatchDepth > 0
@@ -44,7 +47,9 @@ export class World {
         public readonly waterRegions = legacyWaterRegions(tiles),
         public readonly seed?: number,
         terrainWater: TerrainWaterEdit[] = [],
+        fishStocks?: FishingGroundsJSON,
     ) {
+        this.fishing = new FishingGrounds(fishStocks)
         const width = tiles[0]?.length ?? 0
         for (const [x, y, elevation] of terrainWater) {
             this.terrainWater.set(y * width + x, elevation)
@@ -146,6 +151,18 @@ export class World {
         })
     }
 
+    public getFishingGrounds() {
+        return this.fishing.getGrounds(this.tiles, this.tileRevision)
+    }
+
+    public takeFish(position: Position, amount = 1) {
+        return this.fishing.takeFish(this.tiles, this.tileRevision, position, amount)
+    }
+
+    public tickFishing(deltaMs: number) {
+        this.fishing.tick(this.tiles, this.tileRevision, deltaMs)
+    }
+
     public toJSON(): WordJSON {
         return {
             tiles: this.tiles.map((row) => row.map((tile) => tile.toJSON())),
@@ -154,12 +171,13 @@ export class World {
                 ? [...this.terrainWaterEdits()]
                 : undefined,
             seed: this.seed,
+            fishStocks: this.fishing.toJSON(),
         }
     }
 
     static fromJSON(json: WordJSON) {
         const tiles = json.tiles.map((row) => row.map(getTileByJSON))
-        return new World(tiles, json.waterRegions, json.seed, json.terrainWater)
+        return new World(tiles, json.waterRegions, json.seed, json.terrainWater, json.fishStocks)
     }
 
     private setTileAt([x, y]: Position, tile: Tile) {
