@@ -1,4 +1,7 @@
+import type { HumanActor } from '+game/actors/units/human/HumanActor'
 import { BuildingActor, type BuildingActorJSON } from '+game/core/BuildingActor'
+import { FishingProfession } from '+game/professions/FishingProfession'
+import { ProfessionType } from '+game/professions/types'
 import { ActorType } from '+game/types'
 
 import { fishingHutBlueprint } from './FishingHutBlueprint'
@@ -9,6 +12,27 @@ export class FishingHutActor extends BuildingActor {
 
     public readonly fishCapacity = 500
     public fishStock = 0
+
+    public getDeliveryPosition() {
+        return this.getGlobalPositionOfLocalPoint(this.blueprint.config.deliveryPoint)
+    }
+
+    public readonly workerAssignmentLabel: string = `Assign as ${ProfessionType.Fishing}`
+
+    public readonly recruitment = {
+        destination: () => {
+            const [x, y] = this.getDeliveryPosition()
+            return { x, y }
+        },
+        equip: (human: HumanActor) => {
+            const fisher =
+                human.profession instanceof FishingProfession
+                    ? human.profession
+                    : new FishingProfession(this.game, human)
+            fisher.setHut(this)
+            human.setProfession(fisher)
+        },
+    }
 
     public getFreeFishStorage() {
         return this.fishCapacity - this.fishStock
