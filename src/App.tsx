@@ -1,4 +1,5 @@
 import { FloraSpawner } from '+game/actors/flora/FloraSpawner'
+import { FishingHutActor } from '+game/actors/buildings/fishingHut/FishingHutActor'
 import { hasWoodStorage, isGuildhallActor, isHunterHutActor } from '+game/actors/helpers'
 import { Game, type GameJSON } from '+game/Game'
 import { SettlementAI } from '+game/ai/SettlementAI'
@@ -30,6 +31,7 @@ import {
     ChevronRight,
     Cog,
     FilePlus,
+    Fish,
     FolderOpen,
     Gamepad2,
     Mountain,
@@ -399,6 +401,7 @@ const SettlementStatus = ({
                     'started',
                     'woodStockChanged',
                     'meatStockChanged',
+                    'fishStockChanged',
                 ],
                 refresh,
             ),
@@ -432,6 +435,17 @@ const SettlementStatus = ({
                 ((isHunterHutActor(actor) || isGuildhallActor(actor)) &&
                 actor.player === humanPlayer
                     ? actor.meatStock
+                    : 0),
+            0,
+        ),
+    )
+
+    const fish = useSyncExternalStore(subscribe, () =>
+        game.actors.reduce(
+            (total, actor) =>
+                total +
+                (actor instanceof FishingHutActor && actor.player === humanPlayer
+                    ? actor.fishStock
                     : 0),
             0,
         ),
@@ -471,6 +485,13 @@ const SettlementStatus = ({
                 </span>
                 <span className="max-[540px]:sr-only">Мясо:</span>
                 <strong className="font-semibold text-game-gold">{meat}</strong>
+            </span>
+            <span className="inline-flex items-center gap-2">
+                <span className="inline-flex text-game-gold">
+                    <Fish size={16} aria-hidden="true" />
+                </span>
+                <span className="max-[540px]:sr-only">Рыба:</span>
+                <strong className="font-semibold text-game-gold">{fish}</strong>
             </span>
             <Button
                 className="pointer-events-auto ml-1 rounded-full p-1.5"

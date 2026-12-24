@@ -25,7 +25,7 @@ import { MeshStandardNodeMaterial } from 'three/webgpu'
 
 import { type TreeActor } from './TreeActor'
 import { TreeBatch, type TreeSlot } from './TreeBatch'
-import { createTreeWind, swayAngle } from './treeWind'
+import { loadTreeModelAssets, disposeTreeModelAsset, type TreeModelKind } from './TreeModelLoader'
 
 // The crown props up the fallen trunk.
 const fallenAngle = (80 * Math.PI) / 180
@@ -89,8 +89,6 @@ interface TreeFall {
     axis: Vector3
     twist: number
     time: number
-    swayX: number
-    swayZ: number
 }
 
 interface TreeInstance {
@@ -99,8 +97,6 @@ interface TreeInstance {
     rotation: Euler
     scale: Vector3
     leanAxis: Vector3
-    phaseX: number
-    phaseZ: number
     height: number
     fall?: TreeFall
 }
@@ -128,7 +124,6 @@ export class TreeRenderer implements Renderable {
 
     public group = new Group()
     private dummy = new Object3D()
-    private wind = createTreeWind()
     private batches = [0, 1, 2, 3].map((branchCount) => {
         const { trunk, crown, detailedCrown, leanAxis } = createTreeModel(branchCount)
         return {
@@ -138,16 +133,19 @@ export class TreeRenderer implements Renderable {
             leanAxis,
         }
     })
+    private modelBatches: Record<TreeModelKind, TreeBatch[]> = {
+        pine: [],
+        broadleaf: [],
+    }
+    private modelMaterials: MeshStandardNodeMaterial[] = []
+    private modelsReady = false
+    private destroyed = false
     private trees = new Map<TreeActor, TreeInstance>()
     private falling = new Set<TreeInstance>()
     private terrainDirty = false
     private unsubscribe: (() => void)[]
 
     constructor(public game: Game) {
-        for (const material of [this.boughMaterial, this.coronaMaterial]) {
-            material.positionNode = this.wind.position
-            material.castShadowPositionNode = this.wind.position
-        }
         for (const tree of game.findActorsByType(this.actorType)) this.addTree(tree)
         this.unsubscribe = [
             game.emitter.on('actorAdded', ({ data }) => this.addTree(data)),
@@ -157,6 +155,75 @@ export class TreeRenderer implements Renderable {
                 this.terrainDirty = true
             }),
         ]
+
+        // Tests and non-browser environments keep the synchronous fallback.
+        if (typeof window !== 'undefined' && /^https?:$/.test(window.location.protocol)) {
+            void this.loadModels()
+        }
+    }
+
+    private async loadModels() {
+        try {
+            const assets = await loadTreeModelAssets()
+            if (this.destroyed) {
+                disposeTreeModelAsset(assets.pine)
+                disposeTreeModelAsset(assets.broadleaf)
+                return
+            }
+
+            for (const kind of ['pine', 'broadleaf'] as const) {
+                const asset = assets[kind]
+                for (const part of asset.parts) {
+                    const modelMaterial = new MeshStandardNodeMaterial().copy(part.material)
+
+                    if (kind === 'broadleaf') {
+                        const partName = part.name.toLowerCase()
+                        const isLeaves = partName.includes('leav')
+
+                        modelMaterial.color.setHex(
+                            isLeaves ? 0x496b2d : 0x65452e,
+                            LinearSRGBColorSpace,
+                        )
+                        modelMaterial.metalness = 0
+                        modelMaterial.roughness = 1
+                    }
+
+                    const material = applyOcclusionDither(modelMaterial)
+                    this.modelMaterials.push(material)
+                    this.modelBatches[kind].push(
+                        new TreeBatch(this.group, part.geometry, material),
+                    )
+                }
+            }
+
+            // The batch now owns each source geometry. Dispose only source materials.
+            for (const asset of [assets.pine, assets.broadleaf]) {
+                for (const part of asset.parts) part.material.dispose()
+            }
+
+            this.modelsReady = true
+
+            for (const instance of this.trees.values()) {
+                const kind = Math.floor(instance.tree.seed) % 2 === 0 ? 'pine' : 'broadleaf'
+                this.replaceWithModel(instance, kind)
+            }
+        } catch (error) {
+            console.warn('Tree GLB loading failed; using procedural trees.', error)
+        }
+    }
+
+    private replaceWithModel(instance: TreeInstance, kind: TreeModelKind) {
+        for (const [batch, slot] of instance.slots) batch.remove(slot)
+        instance.slots = []
+        instance.leanAxis.set(0, 0, 0)
+
+        for (const batch of this.modelBatches[kind]) {
+            const slot = batch.add(instance.tree)
+            instance.slots.push([batch, slot])
+        }
+
+        this.updateGroundPosition(instance)
+        this.writePose(instance)
     }
 
     private addTree = (actor: Actor) => {
@@ -191,16 +258,16 @@ export class TreeRenderer implements Renderable {
             ],
             rotation,
             scale: treeScale,
-            leanAxis,
-            phaseX: treeScale.z * rnd(-0.5, 0.5),
-            phaseZ: treeScale.z * rnd(-0.5, 0.5),
+            // Each tree owns its axis; GLB replacement may reset it.
+            leanAxis: leanAxis.clone(),
             height: this.game.world.getTile(tree.position).height,
         }
         this.trees.set(tree, instance)
-        this.updateDamage(tree)
-        for (const [batch, slot] of instance.slots) {
-            batch.setWind(slot, instance.phaseX, instance.phaseZ, rotation.y)
+        if (this.modelsReady) {
+            const kind = Math.floor(tree.seed) % 2 === 0 ? 'pine' : 'broadleaf'
+            this.replaceWithModel(instance, kind)
         }
+        this.updateDamage(tree)
         this.updateGroundPosition(instance)
         this.writePose(instance)
     }
@@ -228,19 +295,9 @@ export class TreeRenderer implements Renderable {
 
     private updateGroundPosition(instance: TreeInstance) {
         updateObjectPosition(this.dummy, instance.tree.position, instance.height)
-        const { x, y, z } = this.dummy.position
-        for (const [batch, slot] of instance.slots) {
-            batch.setWindPivot(slot, x, y, z, instance.rotation.x)
-        }
     }
 
-    public render({ elapsedTime, deltaTime }: ClockInfo) {
-        const time = 1 + elapsedTime * Math.PI
-        const previousEnabled = this.wind.enabled.value
-        this.wind.previousTime.value = this.wind.time.value
-        this.wind.time.value = time
-        this.wind.enabled.value = Number(config.renderer.treeWaving)
-
+    public render({ deltaTime }: ClockInfo) {
         if (this.terrainDirty) {
             this.terrainDirty = false
             for (const instance of this.trees.values()) {
@@ -254,27 +311,20 @@ export class TreeRenderer implements Renderable {
         }
 
         for (const instance of this.falling) {
-            instance.fall ??= this.startFall(instance, previousEnabled)
+            instance.fall ??= this.startFall(instance)
             instance.fall.time = Math.min(instance.fall.time + deltaTime, fallDuration)
             this.writePose(instance)
             if (instance.fall.time === fallDuration) this.falling.delete(instance)
         }
     }
 
-    private startFall(instance: TreeInstance, windStrength: number): TreeFall {
+    private startFall(instance: TreeInstance): TreeFall {
         const rnd = seededRandom(instance.tree.seed ^ 0x6a09e667)
         const direction = rnd(0, Math.PI * 2)
-        for (const [batch, slot] of instance.slots) batch.stopWind(slot)
-        // Start from the last standing pose and taper its tilt as the tree falls.
-        const { previousTime } = this.wind
         return {
             axis: new Vector3(Math.sin(direction), 0, Math.cos(direction)),
             twist: rnd(-0.35, 0.35),
             time: 0,
-            swayX:
-                Math.sin(instance.phaseZ * previousTime.value) * swayAngle * windStrength,
-            swayZ:
-                Math.sin(instance.phaseX * previousTime.value) * swayAngle * windStrength,
         }
     }
 
@@ -295,8 +345,6 @@ export class TreeRenderer implements Renderable {
 
     private applyFall(fall: TreeFall) {
         const progress = (fall.time / fallDuration) ** 2
-        this.dummy.rotation.x = (this.dummy.rotation.x + fall.swayX) * (1 - progress)
-        this.dummy.rotation.z = (this.dummy.rotation.z + fall.swayZ) * (1 - progress)
         this.dummy.rotateOnWorldAxis(fall.axis, fallenAngle * progress)
         this.dummy.rotateY(fall.twist * progress)
         return progress
@@ -310,10 +358,17 @@ export class TreeRenderer implements Renderable {
                 if (hit && (!closest || hit.distance < closest.distance)) closest = hit
             }
         }
+        for (const batches of Object.values(this.modelBatches)) {
+            for (const batch of batches) {
+                const hit = batch.pick(raycaster)
+                if (hit && (!closest || hit.distance < closest.distance)) closest = hit
+            }
+        }
         return closest?.tree
     }
 
     public destroy() {
+        this.destroyed = true
         for (const off of this.unsubscribe) off()
         this.trees.clear()
         this.falling.clear()
@@ -322,6 +377,10 @@ export class TreeRenderer implements Renderable {
             crown.destroy()
             detailedCrown.destroy()
         }
+        for (const batches of Object.values(this.modelBatches)) {
+            for (const batch of batches) batch.destroy()
+        }
+        for (const material of this.modelMaterials) material.dispose()
         this.boughMaterial.dispose()
         this.coronaMaterial.dispose()
     }

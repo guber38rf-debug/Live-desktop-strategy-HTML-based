@@ -9,7 +9,7 @@ import { ConstructionSiteActor } from './actors/buildings/construction/Construct
 import { type ConstructionType } from './actors/buildings/construction/costs'
 import type { GuildhallActor } from './actors/buildings/guildhall/GuildhallActor'
 import type { HunterHutActor } from './actors/buildings/hunterHut/HunterHutActor'
-import type { FishingHutActor } from './actors/buildings/fishingHut/FishingHutActor'
+import { FishingHutActor } from './actors/buildings/fishingHut/FishingHutActor'
 import { GateActor } from './actors/buildings/gate/GateActor'
 import { BushActor } from './actors/flora/bush/BushActor'
 import type { TreeActor } from './actors/flora/tree/TreeActor'
@@ -169,7 +169,7 @@ export class Game {
                     Math.floor((next - minute) / DAY_MINUTES) -
                     Math.floor((previous - minute) / DAY_MINUTES)
             }
-            if (meals > 0) this.consumeMealMeat(meals)
+            if (meals > 0) this.consumeMealFood(meals)
         }
         for (const [id, corpse] of this.corpses) {
             corpse.ageMs += Math.max(0, deltaMs)
@@ -205,13 +205,16 @@ export class Game {
         this.emitter.emit('tick')
     }
 
-    private consumeMealMeat(meals: number): void {
+    private consumeMealFood(meals: number): void {
         const demand = new Map<Player, number>()
+
         for (const actor of this.actors) {
             if (isHumanActor(actor) && !actor.isDead()) {
                 demand.set(actor.player, (demand.get(actor.player) ?? 0) + meals)
             }
         }
+
+        // Сохраняем прежний приоритет: сначала расходуется мясо.
         for (const actor of this.actors) {
             const remaining = demand.get(actor.player) ?? 0
             if (
@@ -220,6 +223,19 @@ export class Game {
                 !actor.isDead()
             ) {
                 demand.set(actor.player, remaining - actor.withdrawMeat(remaining))
+            }
+        }
+
+        // Если мяса не хватило, недостающая еда покрывается рыбой.
+        for (const actor of this.actors) {
+            if (!(actor instanceof FishingHutActor) || actor.isDead()) continue
+
+            const remaining = demand.get(actor.player) ?? 0
+            if (remaining > 0) {
+                demand.set(
+                    actor.player,
+                    remaining - actor.withdrawFish(remaining),
+                )
             }
         }
     }

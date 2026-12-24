@@ -117,7 +117,6 @@ const words: Record<string, string> = {
     'shadowResolution': 'Разрешение теней',
     'sunShadowUpdate': 'Обновление теней солнца',
     'occlusionDither': 'Сглаживание перекрытий',
-    'treeWaving': 'Колыхание деревьев',
     'light': 'Освещение',
     'diagonals': 'Диагонали',
     'postprocessingEnabled': 'Включить постобработку',

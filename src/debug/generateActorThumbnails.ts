@@ -204,7 +204,6 @@ function captureThumbnail(canvas: HTMLCanvasElement, type: ActorType) {
 
 async function generateThumbnails() {
     config.renderer.dayAndNightMode = false
-    config.renderer.treeWaving = false
     const { game } = createFixture()
     const scene = new Scene()
     const ground = new GroundRenderer(game)

@@ -119,7 +119,7 @@ export class RTSCamera implements Renderable {
             const distance = Math.max(
                 width / (2 * Math.tan(horizontalFov / 2)),
                 depth / (2 * Math.tan(verticalFov / 2)),
-            ) * 0.25
+            ) * 0.42
 
             this.camera.far = Math.max(this.camera.far, distance * 3)
             this.camera.position.set(0, distance * 0.8, distance * 0.6)
