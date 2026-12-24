@@ -14,7 +14,7 @@ import { World } from './World'
 test('reproduces seeded terrain and restores the same world from a save', () => {
     const world = generateWorld(DEFAULT_WORLD_SEED)
     const snapshot = world.toJSON()
-    expect(world.getSize()).toEqual([224, 208])
+    expect(world.getSize()).toEqual([290, 208])
     expect(JSON.stringify(generateWorld(DEFAULT_WORLD_SEED).toJSON())).toBe(
         JSON.stringify(snapshot),
     )

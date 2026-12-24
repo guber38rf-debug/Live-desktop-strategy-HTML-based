@@ -26,6 +26,7 @@ export interface TileJSON {
     height?: number
     treeChance?: number
     rockSize?: 1 | 2 | 3
+    stoneStock?: number
     buildingId?: string
     previousTile?: TileJSON
 }

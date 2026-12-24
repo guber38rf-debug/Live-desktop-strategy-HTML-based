@@ -22,12 +22,20 @@ import {
 } from './buildings/gallery/GalleryActor'
 import { GuildhallActor } from './buildings/guildhall/GuildhallActor'
 import { GuildhallRenderer } from './buildings/guildhall/GuildhallRenderer'
+import { TraderActor } from './buildings/guildhall/TraderActor'
+import { TraderRenderer } from './buildings/guildhall/TraderRenderer'
 import { HouseActor } from './buildings/house/HouseActor'
 import { HouseRenderer } from './buildings/house/HouseRenderer'
 import { HunterHutActor } from './buildings/hunterHut/HunterHutActor'
 import { FishingHutActor } from './buildings/fishingHut/FishingHutActor'
 import { HunterHutRenderer } from './buildings/hunterHut/HunterHutRenderer'
 import { FishingHutRenderer } from './buildings/fishingHut/FishingHutRenderer'
+import { StoneMineActor } from './buildings/stoneMine/StoneMineActor'
+import { StoneMineRenderer } from './buildings/stoneMine/StoneMineRenderer'
+import { ClockTowerActor } from './buildings/clockTower/ClockTowerActor'
+import { ClockTowerRenderer } from './buildings/clockTower/ClockTowerRenderer'
+import { VegetableGardenActor } from './buildings/vegetableGarden/VegetableGardenActor'
+import { VegetableGardenRenderer } from './buildings/vegetableGarden/VegetableGardenRenderer'
 import { StakewallActor } from './buildings/stakewall/StakewallActor'
 import { StakewallRenderer } from './buildings/stakewall/StakewallRenderer'
 import { StoneGateActor, StoneGateRenderer } from './buildings/stoneGate/StoneGateActor'
@@ -64,6 +72,10 @@ export const actorRenderers = [
     WoodCampRenderer,
     HunterHutRenderer,
     FishingHutRenderer,
+    StoneMineRenderer,
+    ClockTowerRenderer,
+    TraderRenderer,
+    VegetableGardenRenderer,
     BarracksRenderer,
     StakewallRenderer,
     StoneWallRenderer,
@@ -108,6 +120,15 @@ export const actorByType: Record<
     [ActorType.FishingHut]: {
         actorClass: FishingHutActor,
         blueprint: buildingBlueprints[ActorType.FishingHut],
+    },
+    [ActorType.StoneMine]: {
+        actorClass: StoneMineActor,
+        blueprint: buildingBlueprints[ActorType.StoneMine],
+    },
+    [ActorType.ClockTower]: { actorClass: ClockTowerActor },
+    [ActorType.VegetableGarden]: {
+        actorClass: VegetableGardenActor,
+        blueprint: buildingBlueprints[ActorType.VegetableGarden],
     },
     [ActorType.WoodCamp]: {
         actorClass: WoodCampActor,
@@ -177,6 +198,7 @@ export const actorByType: Record<
     [ActorType.Boar]: {
         actorClass: BoarActor,
     },
+    [ActorType.Trader]: { actorClass: TraderActor },
     [ActorType.Deer]: {
         actorClass: DeerActor,
     },

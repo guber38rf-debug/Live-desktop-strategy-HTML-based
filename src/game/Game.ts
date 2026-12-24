@@ -9,6 +9,7 @@ import { ConstructionSiteActor } from './actors/buildings/construction/Construct
 import { type ConstructionType } from './actors/buildings/construction/costs'
 import type { GuildhallActor } from './actors/buildings/guildhall/GuildhallActor'
 import type { HunterHutActor } from './actors/buildings/hunterHut/HunterHutActor'
+import type { StoneMineActor } from './actors/buildings/stoneMine/StoneMineActor'
 import { FishingHutActor } from './actors/buildings/fishingHut/FishingHutActor'
 import { GateActor } from './actors/buildings/gate/GateActor'
 import { BushActor } from './actors/flora/bush/BushActor'
@@ -34,6 +35,8 @@ import {
 import { Pathfinding } from './core/Pathfinding'
 import type { WalkableActor } from './core/WalkableActor'
 import type { WoodStorageBuilding } from './core/WoodStorageBuilding'
+import type { VegetableGardenActor } from './actors/buildings/vegetableGarden/VegetableGardenActor'
+import { FOOD_PORTION_SIZE, REAL_MS_PER_GAME_MINUTE, STARVATION_DURATION_MS } from './time'
 import { playerFromJSON } from './player'
 import { HumanPlayer } from './player/HumanPlayer'
 import { Projectiles } from './projectiles/Projectiles'
@@ -48,8 +51,8 @@ import { type WildlifeJSON, WildlifePopulation } from './world/WildlifePopulatio
 import { type WordJSON, World } from './world/World'
 
 const DAY_MINUTES = 24 * 60
-const REAL_MS_PER_GAME_MINUTE = 2000
 const MEAL_MINUTES = [8 * 60, 12 * 60, 18 * 60]
+type FoodKind = 'meat' | 'fish' | 'vegetables'
 const BUILDING_APRON_RADIUS = 5
 const constructionApproachOffsets: Position[] = [
     [0, -1],
@@ -69,6 +72,8 @@ export class Game {
     loop: any
     public settlementLevel = 1
     public speedMultiplier = 1
+    /** Time represented by the current tick. */
+    public deltaMs = 0
     private clockMinutes = 8 * 60
     private actorTickDepth = 0
     private actorTickSnapshots: Actor[][] = []
@@ -84,6 +89,10 @@ export class Game {
         woodStockChanged: WoodStorageBuilding
         meatStockChanged: HunterHutActor | GuildhallActor
         fishStockChanged: FishingHutActor
+        stoneStockChanged: StoneMineActor
+        vegetableStockChanged: GuildhallActor
+        goldStockChanged: GuildhallActor
+        gardenChanged: VegetableGardenActor
         settlementLevelChanged: number
         speedChanged: undefined
         constructionProgress: ConstructionSiteActor
@@ -157,20 +166,14 @@ export class Game {
     }
 
     public tick(deltaMs = config.core.tickTime): void {
+        const elapsedMs =
+            Number.isFinite(deltaMs) && deltaMs > 0 ? deltaMs : 0
+        this.deltaMs = elapsedMs
         // Two real seconds equal one game minute.
         const previous = this.clockMinutes
-        const next = previous + deltaMs / REAL_MS_PER_GAME_MINUTE
+        const next = previous + elapsedMs / REAL_MS_PER_GAME_MINUTE
         this.setTimeOfDay(next)
-        if (Number.isFinite(next) && next > previous) {
-            let meals = 0
-            for (const minute of MEAL_MINUTES) {
-                // Count crossings in (previous, next], including across midnight.
-                meals +=
-                    Math.floor((next - minute) / DAY_MINUTES) -
-                    Math.floor((previous - minute) / DAY_MINUTES)
-            }
-            if (meals > 0) this.consumeMealFood(meals)
-        }
+        if (elapsedMs > 0) this.processNutrition(previous, elapsedMs)
         for (const [id, corpse] of this.corpses) {
             corpse.ageMs += Math.max(0, deltaMs)
             if (corpse.ageMs < corpseLifetimeMs) continue
@@ -205,39 +208,155 @@ export class Game {
         this.emitter.emit('tick')
     }
 
-    private consumeMealFood(meals: number): void {
-        const demand = new Map<Player, number>()
+    private processNutrition(previousMinutes: number, deltaMs: number): void {
+        const elapsedMinutes = deltaMs / REAL_MS_PER_GAME_MINUTE
+        if (!(elapsedMinutes > 0)) return
 
-        for (const actor of this.actors) {
-            if (isHumanActor(actor) && !actor.isDead()) {
-                demand.set(actor.player, (demand.get(actor.player) ?? 0) + meals)
-            }
+        // Hungry residents eat immediately once a full portion becomes available.
+        for (const actor of [...this.actors]) {
+            if (!isHumanActor(actor) || actor.isDead() || !actor.starving) continue
+            if (this.feedResident(actor)) actor.receiveMeal()
         }
 
-        // Сохраняем прежний приоритет: сначала расходуется мясо.
-        for (const actor of this.actors) {
-            const remaining = demand.get(actor.player) ?? 0
-            if (
-                remaining > 0 &&
-                (isGuildhallActor(actor) || isHunterHutActor(actor)) &&
-                !actor.isDead()
-            ) {
-                demand.set(actor.player, remaining - actor.withdrawMeat(remaining))
+        const mealEvents: number[] = []
+        for (const meal of MEAL_MINUTES) {
+            let offset = (meal - previousMinutes + DAY_MINUTES) % DAY_MINUTES
+            if (offset <= 0) offset += DAY_MINUTES
+            for (let t = offset; t <= elapsedMinutes + 1e-9; t += DAY_MINUTES) {
+                mealEvents.push(t)
             }
         }
+        mealEvents.sort((a, b) => a - b)
 
-        // Если мяса не хватило, недостающая еда покрывается рыбой.
-        for (const actor of this.actors) {
-            if (!(actor instanceof FishingHutActor) || actor.isDead()) continue
-
-            const remaining = demand.get(actor.player) ?? 0
-            if (remaining > 0) {
-                demand.set(
-                    actor.player,
-                    remaining - actor.withdrawFish(remaining),
+        const eps = 1e-9
+        let cursor = 0
+        let mealIndex = 0
+        while (cursor < elapsedMinutes - eps) {
+            const nextMeal = mealEvents[mealIndex] ?? Infinity
+            let nextDeath = Infinity
+            for (const actor of this.actors) {
+                if (!isHumanActor(actor) || actor.isDead() || !actor.starving)
+                    continue
+                const remainingMs = Math.max(
+                    0,
+                    STARVATION_DURATION_MS - actor.starvationMs,
+                )
+                nextDeath = Math.min(
+                    nextDeath,
+                    cursor + remainingMs / REAL_MS_PER_GAME_MINUTE,
                 )
             }
+
+            const nextEvent = Math.min(nextMeal, nextDeath, elapsedMinutes)
+            const step = Math.max(0, nextEvent - cursor)
+            if (step > 0) {
+                const stepMs = step * REAL_MS_PER_GAME_MINUTE
+                for (const actor of this.actors) {
+                    if (!isHumanActor(actor) || actor.isDead() || !actor.starving)
+                        continue
+                    actor.starvationMs = Math.min(
+                        STARVATION_DURATION_MS,
+                        actor.starvationMs + stepMs,
+                    )
+                }
+                cursor = nextEvent
+            }
+
+            let handledEvent = false
+            // Deaths at this instant happen before any later meal.
+            if (nextDeath <= cursor + eps) {
+                for (const actor of [...this.actors]) {
+                    if (!isHumanActor(actor) || actor.isDead() || !actor.starving)
+                        continue
+                    if (actor.starvationMs < STARVATION_DURATION_MS - 1e-3)
+                        continue
+                    actor.starvationMs = STARVATION_DURATION_MS
+                    actor.hp = 0
+                    actor.death()
+                    handledEvent = true
+                }
+            }
+
+            if (nextMeal <= cursor + eps) {
+                this.feedResidents()
+                mealIndex++
+                handledEvent = true
+            }
+
+            if (nextEvent >= elapsedMinutes - eps) break
+            if (step <= eps && !handledEvent) break
         }
+    }
+
+    private feedResidents(): void {
+        for (const actor of [...this.actors]) {
+            if (!isHumanActor(actor) || actor.isDead()) continue
+            if (this.getActorById(actor.id) !== actor) continue
+            if (this.feedResident(actor)) actor.receiveMeal()
+            else actor.missMeal()
+        }
+    }
+
+    private feedResident(actor: HumanActor): boolean {
+        const stock = this.getFoodStock(actor.player)
+        const available = (['meat', 'fish', 'vegetables'] as const).filter(
+            (kind) => stock[kind] >= FOOD_PORTION_SIZE,
+        )
+        if (!available.length) return false
+
+        const index = Math.min(
+            available.length - 1,
+            Math.floor(Math.random() * available.length),
+        )
+        const kind = available[Math.max(0, index)]!
+        return (
+            this.withdrawFood(actor.player, kind, FOOD_PORTION_SIZE) ===
+            FOOD_PORTION_SIZE
+        )
+    }
+
+    private getFoodStock(player: Player): Record<FoodKind, number> {
+        const stock: Record<FoodKind, number> = {
+            meat: 0,
+            fish: 0,
+            vegetables: 0,
+        }
+        for (const actor of this.actors) {
+            if (actor.player !== player || actor.isDead()) continue
+            if (isGuildhallActor(actor) || isHunterHutActor(actor)) {
+                stock.meat += Math.max(0, Math.floor(actor.meatStock))
+            }
+            if (isGuildhallActor(actor)) {
+                stock.vegetables += Math.max(0, Math.floor(actor.vegetableStock))
+            }
+            if (actor instanceof FishingHutActor) {
+                stock.fish += Math.max(0, Math.floor(actor.fishStock))
+            }
+        }
+        return stock
+    }
+
+    private withdrawFood(
+        player: Player,
+        kind: FoodKind,
+        amount: number,
+    ): number {
+        let remaining = Math.max(0, Math.floor(amount))
+        for (const actor of this.actors) {
+            if (remaining <= 0) break
+            if (actor.player !== player || actor.isDead()) continue
+            if (
+                kind === 'meat' &&
+                (isGuildhallActor(actor) || isHunterHutActor(actor))
+            ) {
+                remaining -= actor.withdrawMeat(remaining)
+            } else if (kind === 'fish' && actor instanceof FishingHutActor) {
+                remaining -= actor.withdrawFish(remaining)
+            } else if (kind === 'vegetables' && isGuildhallActor(actor)) {
+                remaining -= actor.withdrawVegetables(remaining)
+            }
+        }
+        return Math.max(0, Math.floor(amount)) - remaining
     }
 
     public addActor(actor: Actor): void {
@@ -265,6 +384,7 @@ export class Game {
         const index = this.actors.indexOf(actor)
         if (index === -1) return
 
+        if (isBuildingActor(actor)) actor.releaseWorkers?.()
         if (isWalkableActor(actor)) actor.cancelPath()
         if (actor instanceof RockActor) {
             this.world.setMultipleTiles((set, get) => {
@@ -505,6 +625,7 @@ export class Game {
         const proposed = new Set<string>()
         for (const position of positions) {
             if (!this.world.hasTile(position)) return false
+            const footprint: Position[] = []
             for (const [tilePosition, TileClass] of this.buildingTiles(
                 blueprint,
                 position,
@@ -515,7 +636,18 @@ export class Game {
                 const tile = this.world.hasTile(tilePosition)
                 if (proposed.has(key) || !tile?.canBuild || !tile.canWalk) return false
                 proposed.add(key)
+                footprint.push(tilePosition)
             }
+            if (
+                blueprint.validatePlacement &&
+                !blueprint.validatePlacement({
+                    game: this,
+                    position,
+                    footprint,
+                    rotation,
+                })
+            )
+                return false
         }
 
         const spacing = Math.max(0, Math.floor(minimumSpacing))
@@ -610,7 +742,19 @@ export class Game {
     }
 
     public getConstructionWorkSpots(site: ConstructionSiteActor) {
-        const tiles = this.buildingTiles(site.blueprint, site.position, site.rotation)
+        return this.getBuildingWorkSpots(
+            site.blueprint,
+            site.position,
+            site.rotation,
+        )
+    }
+
+    public getBuildingWorkSpots(
+        blueprint: ActorBlueprint,
+        position: Position,
+        rotation: number,
+    ) {
+        const tiles = this.buildingTiles(blueprint, position, rotation)
         const footprint = tiles.filter(([, TileClass]) =>
             occupiesBuildingSpace(TileClass),
         )

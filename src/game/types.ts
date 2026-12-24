@@ -2,6 +2,7 @@ import { type Group, type LOD } from 'three'
 
 import { type BuildingSurface } from './core/buildingSurfaces'
 import { type TileCodeGrid } from './world/tileCodes'
+import { type Game } from './Game'
 
 export type Position = [number, number]
 
@@ -17,6 +18,9 @@ export enum ActorType {
     WoodCamp = 'WoodCamp',
     HunterHut = 'HunterHut',
     FishingHut = 'FishingHut',
+    StoneMine = 'StoneMine',
+    ClockTower = 'ClockTower',
+    VegetableGarden = 'VegetableGarden',
     Barracks = 'Barracks',
     Stakewall = 'Stakewall',
     StoneWall = 'StoneWall',
@@ -39,6 +43,7 @@ export enum ActorType {
     LargeRock = 'LargeRock',
     Boar = 'Boar',
     Deer = 'Deer',
+    Trader = 'Trader',
 }
 
 export const actorTypesByCategory = {
@@ -49,6 +54,9 @@ export const actorTypesByCategory = {
         ActorType.WoodCamp,
         ActorType.HunterHut,
         ActorType.FishingHut,
+        ActorType.StoneMine,
+        ActorType.ClockTower,
+        ActorType.VegetableGarden,
         ActorType.Barracks,
     ],
     'Timber fortifications': [
@@ -91,6 +99,12 @@ export interface ActorBlueprint {
     getGrid(): TileCodeGrid
     height: number
     config?: { [key: string]: unknown }
+    validatePlacement?(context: {
+        game: Game
+        position: Position
+        footprint: Position[]
+        rotation: number
+    }): boolean
 }
 
 export interface Renderable {

@@ -11,6 +11,7 @@ import { Actor, type ActorJSON } from './Actor'
 
 export abstract class BuildingActor extends Actor {
     public readonly workerAssignmentLabel?: string
+    public releaseWorkers?(): void
 
     public readonly recruitment?: {
         destination: () => PathStep | undefined

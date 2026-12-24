@@ -27,6 +27,7 @@ const words: Record<string, string> = {
     'Meat': 'Мясо',
     'Wood stock:': 'Запас древесины:',
     'Meat stock:': 'Запас мяса:',
+    'Vegetable stock:': 'Запас овощей:',
     'Close gate': 'Закрыть ворота',
     'Open gate': 'Открыть ворота',
     'Clear the gateway to close it.': 'Освободите проход, чтобы закрыть ворота.',
@@ -166,6 +167,9 @@ const actors: Record<string, string> = {
     [ActorType.Gallery]: 'Деревянная галерея',
     [ActorType.StoneGallery]: 'Каменная галерея',
     [ActorType.GalleryStairs]: 'Деревянная лестница',
+    [ActorType.FishingHut]: 'Рыбацкая хижина',
+    [ActorType.StoneMine]: 'Каменная шахта',
+    [ActorType.VegetableGarden]: 'Огород',
     [ActorType.TimberSpiralStairs]: 'Деревянная винтовая лестница',
     [ActorType.StoneGalleryStairs]: 'Каменная лестница',
     [ActorType.ConstructionSite]: 'Стройплощадка',
@@ -185,6 +189,9 @@ const professions: Record<string, string> = {
     [ProfessionType.Woodcutter]: 'Дровосек',
     [ProfessionType.Builder]: 'Строитель',
     [ProfessionType.Hunter]: 'Охотник',
+    [ProfessionType.Fishing]: 'Рыбак',
+    [ProfessionType.Miner]: 'Шахтёр',
+    [ProfessionType.Farmer]: 'Фермер',
 }
 
 export const t = (value: string): string => words[value] ?? value

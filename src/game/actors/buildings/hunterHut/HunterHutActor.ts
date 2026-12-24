@@ -21,7 +21,8 @@ export class HunterHutActor extends BuildingActor {
     }
 
     public withdrawMeat(amount: number): number {
-        const withdrawn = Math.min(this.meatStock, amount)
+        if (!Number.isFinite(amount) || amount <= 0) return 0
+        const withdrawn = Math.min(this.meatStock, Math.floor(amount))
         if (withdrawn <= 0) return 0
 
         this.meatStock -= withdrawn
@@ -30,7 +31,11 @@ export class HunterHutActor extends BuildingActor {
     }
 
     public collectMeat(amount: number) {
-        const accepted = Math.max(0, Math.min(amount, this.getFreeMeatStorage()))
+        if (!Number.isFinite(amount) || amount <= 0) return 0
+        const accepted = Math.max(
+            0,
+            Math.min(Math.floor(amount), this.getFreeMeatStorage()),
+        )
         if (accepted > 0) {
             this.meatStock += accepted
             this.game.emitter.emit('meatStockChanged', this)

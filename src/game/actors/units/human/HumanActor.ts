@@ -27,7 +27,27 @@ export class HumanActor extends WalkableActor {
     public profession?: Profession
     public target?: Actor
     public home?: BuildingActor
+    /** True while this resident has missed a meal and is on the starvation clock. */
+    public starving = false
+    /** In-game milliseconds elapsed since the missed meal. */
+    public starvationMs = 0
     private recruitmentOrder?: { buildingId: string; pickupTicks?: number }
+
+    public get isStarving() {
+        return this.starving
+    }
+
+    public receiveMeal() {
+        this.starving = false
+        this.starvationMs = 0
+    }
+
+    public missMeal() {
+        if (!this.starving) {
+            this.starving = true
+            this.starvationMs = 0
+        }
+    }
 
     public tick(): void {
         super.tick()
@@ -137,6 +157,19 @@ export class HumanActor extends WalkableActor {
         this.home = home
     }
 
+    public clearProfession() {
+        this.cancelRecruitment()
+        this.cancelPath()
+        this.cancelResourceAction()
+        this.target = undefined
+        const hadProfession = !!this.profession
+        this.profession = undefined
+        this.selectImportance = 3
+        this.equip('Hands', null)
+        this.equip('Armor', null)
+        if (hadProfession) this.game.emitter.emit('professionChanged', this)
+    }
+
     public setProfession(profession: Profession, savedEquipment?: Equipment) {
         this.cancelRecruitment()
         if (
@@ -242,6 +275,8 @@ export class HumanActor extends WalkableActor {
             equipment: { ...this.equipment },
             profession: this.profession?.toJSON(),
             recruitmentBuildingId: this.recruitmentOrder?.buildingId,
+            starving: this.starving,
+            starvationMs: this.starvationMs,
         }
     }
 
@@ -249,9 +284,16 @@ export class HumanActor extends WalkableActor {
         profession,
         equipment,
         recruitmentBuildingId,
+        starving,
+        starvationMs,
         ...json
     }: HumanActorJSON) {
         super.fromJSON(json)
+        this.starvationMs = Math.max(
+            0,
+            Number.isFinite(starvationMs) ? starvationMs! : 0,
+        )
+        this.starving = !!starving || this.starvationMs > 0
         const armor = equipment?.Armor
         // Saved current and maximum HP already include the equipped armor.
         this.equipment = {
@@ -319,4 +361,6 @@ export interface HumanActorJSON extends WalkableActorJSON {
     equipment?: Equipment
     profession?: ProfessionJSON
     recruitmentBuildingId?: string
+    starving?: boolean
+    starvationMs?: number
 }

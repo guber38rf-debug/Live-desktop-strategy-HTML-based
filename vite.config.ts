@@ -5,7 +5,7 @@ import { defineConfig } from 'vite'
 // https://vitejs.dev/config/
 export default defineConfig({
     base: '/Medieval/',
-    assetsInclude: ['**/*.gltf', '**/*.hdr'],
+    assetsInclude: ['**/*.gltf', '**/*.glb', '**/*.hdr'],
     resolve: { tsconfigPaths: true },
     plugins: [react(), tailwindcss()],
     server: {

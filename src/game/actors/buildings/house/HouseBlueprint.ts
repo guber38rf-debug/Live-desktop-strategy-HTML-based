@@ -2,22 +2,30 @@ import { BuildingModel } from '+game/renderer/lib/BuildingModel'
 import { type ActorBlueprint, type Position } from '+game/types'
 import { type TileCodeGrid } from '+game/world/tileCodes'
 import { loadGLTF } from '+helpers/three'
+import { Group } from 'three'
 
 import { prepareBuildingLod } from '../prepareBuildingLod'
 import houseLodUrl from './models/house-lod.glb?url'
-import houseUrl from './models/house.gltf'
+import houseUrl from './models/house-near.glb?url'
 
-const houseModel = Promise.all([loadGLTF(houseUrl), loadGLTF(houseLodUrl)]).then(
-    ([root, distant]) => {
-        for (const name of ['lod2', 'lod3']) {
-            const replacement = distant.children.find((level) => level.name === name)
-            if (!replacement) continue
-            root.getObjectByName(name)?.removeFromParent()
-            root.add(replacement)
-        }
-        return prepareBuildingLod(root, 'lod1', ['lod2', 'lod3'])
-    },
-)
+const houseModel = Promise.all([
+    loadGLTF(houseUrl),
+    loadGLTF(houseLodUrl),
+]).then(([nearModel, distant]) => {
+    const root = new Group()
+    const near = new Group()
+    near.name = 'lod1'
+    near.add(nearModel)
+    root.add(near)
+
+    for (const name of ['lod2', 'lod3']) {
+        const replacement = distant.children.find((level) => level.name === name)
+        if (!replacement) continue
+        root.add(replacement)
+    }
+
+    return prepareBuildingLod(root, 'lod1', ['lod2', 'lod3'])
+})
 
 export class HouseBlueprint implements ActorBlueprint {
     public grid: TileCodeGrid = [

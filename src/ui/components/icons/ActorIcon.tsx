@@ -24,6 +24,9 @@ const icons = {
     [ActorType.WoodCamp]: Warehouse,
     [ActorType.HunterHut]: House,
     [ActorType.FishingHut]: Warehouse,
+    [ActorType.StoneMine]: Mountain,
+    [ActorType.ClockTower]: Landmark,
+    [ActorType.VegetableGarden]: Sprout,
     [ActorType.Barracks]: Castle,
     [ActorType.Stakewall]: Fence,
     [ActorType.StoneWall]: Castle,
@@ -45,6 +48,7 @@ const icons = {
     [ActorType.LargeRock]: Mountain,
     [ActorType.Boar]: PawPrint,
     [ActorType.Deer]: PawPrint,
+    [ActorType.Trader]: UserRound,
 } satisfies Record<ActorType, typeof UserRound | null>
 
 export const ActorIcon = ({ type }: { type: ActorType }) => {

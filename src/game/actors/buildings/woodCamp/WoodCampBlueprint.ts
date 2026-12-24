@@ -4,7 +4,7 @@ import { type TileCodeGrid } from '+game/world/tileCodes'
 import { loadGLTF } from '+helpers/three'
 
 import { prepareBuildingLod } from '../prepareBuildingLod'
-import woodCampUrl from './models/woodCamp.gltf'
+import woodCampUrl from './models/woodCamp_mossy.glb?url'
 
 const woodCampModel = loadGLTF(woodCampUrl).then((root) =>
     prepareBuildingLod(root, 'lod_near', ['lod_far']),

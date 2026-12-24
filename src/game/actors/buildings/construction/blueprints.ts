@@ -3,7 +3,9 @@ import { guildhallBlueprint } from '+game/actors/buildings/guildhall/GuildhallBl
 import { houseBlueprint } from '+game/actors/buildings/house/HouseBlueprint'
 import { hunterHutBlueprint } from '+game/actors/buildings/hunterHut/HunterHutBlueprint'
 import { fishingHutBlueprint } from '+game/actors/buildings/fishingHut/FishingHutBlueprint'
+import { stoneMineBlueprint } from '+game/actors/buildings/stoneMine/StoneMineBlueprint'
 import { stakewallBlueprint } from '+game/actors/buildings/stakewall/StakewallBlueprint'
+import { vegetableGardenBlueprint } from '+game/actors/buildings/vegetableGarden/VegetableGardenBlueprint'
 import { stoneGateBlueprint } from '../stoneGate/stoneGateBlueprint'
 import { stoneWallBlueprint } from '+game/actors/buildings/stoneWall/StoneWallBlueprint'
 import { largeStoneTowerBlueprint, stoneTowerBlueprint } from '../stoneTower/stoneTowerBlueprint'
@@ -26,6 +28,8 @@ export const buildingBlueprints = {
     [ActorType.House]: houseBlueprint,
     [ActorType.HunterHut]: hunterHutBlueprint,
     [ActorType.FishingHut]: fishingHutBlueprint,
+    [ActorType.StoneMine]: stoneMineBlueprint,
+    [ActorType.VegetableGarden]: vegetableGardenBlueprint,
     [ActorType.Gallery]: galleryBlueprint,
     [ActorType.StoneGallery]: stoneGalleryBlueprint,
     [ActorType.StoneGalleryStairs]: stoneGalleryStairsBlueprint,

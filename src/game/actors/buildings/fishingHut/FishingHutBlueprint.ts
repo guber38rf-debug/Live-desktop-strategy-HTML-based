@@ -2,7 +2,13 @@ import { BuildingModel } from '+game/renderer/lib/BuildingModel'
 import { type ActorBlueprint, type Position } from '+game/types'
 import { type TileCodeGrid } from '+game/world/tileCodes'
 
-import { createFishingHutModel } from './createFishingHutModel'
+import { loadGLTF } from '+helpers/three'
+import { prepareBuildingLod } from '../prepareBuildingLod'
+import url from './models/fishingHut_rustic.glb?url'
+
+const fishingHutModel = loadGLTF(url).then((root) =>
+    prepareBuildingLod(root, 'lod_near', ['lod_far']),
+)
 
 export class FishingHutBlueprint implements ActorBlueprint {
     public readonly config = { deliveryPoint: [4, 7] as Position }
@@ -21,7 +27,11 @@ export class FishingHutBlueprint implements ActorBlueprint {
     ]
 
     public readonly buildingModel = new BuildingModel(
-        Promise.resolve(createFishingHutModel()),
+        fishingHutModel,
+        [
+            { node: 'lod_near', distanceInTiles: 0 },
+            { node: 'lod_far', distanceInTiles: 100 },
+        ],
     )
 
     public getPlaceholder(seed?: number) {

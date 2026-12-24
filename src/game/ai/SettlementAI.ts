@@ -1,10 +1,15 @@
 import { ConstructionSiteActor } from '+game/actors/buildings/construction/ConstructionSiteActor'
-import { type ConstructionType } from '+game/actors/buildings/construction/costs'
+import { ClockTowerActor } from '+game/actors/buildings/clockTower/ClockTowerActor'
+import { clockTowerBlueprint } from '+game/actors/buildings/clockTower/ClockTowerBlueprint'
+import { buildingBlueprints } from '+game/actors/buildings/construction/blueprints'
+import { constructionCosts, type ConstructionType } from '+game/actors/buildings/construction/costs'
 import { FishingHutActor } from '+game/actors/buildings/fishingHut/FishingHutActor'
 import { GuildhallActor } from '+game/actors/buildings/guildhall/GuildhallActor'
 import { guildhallBlueprint } from '+game/actors/buildings/guildhall/GuildhallBlueprint'
 import { HunterHutActor } from '+game/actors/buildings/hunterHut/HunterHutActor'
 import { StakewallActor } from '+game/actors/buildings/stakewall/StakewallActor'
+import { StoneMineActor } from '+game/actors/buildings/stoneMine/StoneMineActor'
+import { VegetableGardenActor } from '+game/actors/buildings/vegetableGarden/VegetableGardenActor'
 import { stakewallBlueprint } from '+game/actors/buildings/stakewall/StakewallBlueprint'
 import { StoneGateActor } from '+game/actors/buildings/stoneGate/StoneGateActor'
 import { StoneWallActor } from '+game/actors/buildings/stoneWall/StoneWallActor'
@@ -15,25 +20,30 @@ import { WoodStorageBuilding } from '+game/core/WoodStorageBuilding'
 import { type Game } from '+game/Game'
 import { type Player } from '+game/player/types'
 import { BuilderProfession } from '+game/professions/BuilderProfession'
+import { FarmerProfession } from '+game/professions/FarmerProfession'
 import { FishingProfession } from '+game/professions/FishingProfession'
 import { GuardianProfession } from '+game/professions/GuardianProfession'
 import { HunterProfession } from '+game/professions/HunterProfession'
+import { MinerProfession } from '+game/professions/MinerProfession'
 import { WoodcutterProfession } from '+game/professions/WoodcutterProfession'
 import { ActorType, type Position } from '+game/types'
+import { RockTile } from '+game/world/Tile'
 
 type SettlementGoals = {
     houses: number
     hunterHuts: number
     fishingHuts: number
     woodCamps: number
+    stoneMines: number
+    vegetableGardens: number
     barracks: number
 }
 
 const LEVEL_GOALS: SettlementGoals[] = [
-    { houses: 5, hunterHuts: 1, fishingHuts: 1, woodCamps: 1, barracks: 1 },
-    { houses: 10, hunterHuts: 2, fishingHuts: 2, woodCamps: 2, barracks: 1 },
-    { houses: 20, hunterHuts: 4, fishingHuts: 3, woodCamps: 2, barracks: 1 },
-    { houses: 25, hunterHuts: 5, fishingHuts: 4, woodCamps: 2, barracks: 1 },
+    { houses: 5, hunterHuts: 1, fishingHuts: 1, woodCamps: 1, stoneMines: 1, vegetableGardens: 2, barracks: 1 },
+    { houses: 10, hunterHuts: 2, fishingHuts: 2, woodCamps: 2, stoneMines: 2, vegetableGardens: 4, barracks: 1 },
+    { houses: 20, hunterHuts: 4, fishingHuts: 3, woodCamps: 2, stoneMines: 3, vegetableGardens: 6, barracks: 1 },
+    { houses: 25, hunterHuts: 5, fishingHuts: 4, woodCamps: 2, stoneMines: 4, vegetableGardens: 8, barracks: 1 },
 ]
 
 const BUILD_ORDER: { type: ConstructionType; key: keyof SettlementGoals }[] = [
@@ -105,8 +115,16 @@ export class SettlementAI {
         )
         if (activeSites.length) return
 
-        this.currentLevel = Math.max(this.currentLevel, this.getUnlockedLevel())
+        this.currentLevel = Math.max(
+            this.currentLevel,
+            this.game.settlementLevel,
+            this.getUnlockedLevel(),
+        )
         this.game.setSettlementLevel(this.currentLevel)
+
+        if (this.buildMissingStoneMine(guildhall, humans)) return
+        if (this.buildClockTower(guildhall.position)) return
+        if (this.buildMissingVegetableGarden(guildhall, humans)) return
 
         // Each economic tier is followed by its defensive perimeter before
         // the next tier is allowed to expand the settlement.
@@ -135,6 +153,12 @@ export class SettlementAI {
                 )
                     continue
             }
+            if (
+                type === ActorType.VegetableGarden &&
+                !this.hasWoodFor(type)
+            )
+                continue
+
             const builders = humans.filter(
                 (human) => human.profession instanceof BuilderProfession,
             )
@@ -142,7 +166,6 @@ export class SettlementAI {
 
             const placement = this.findPlacement(guildhall.position, type)
             if (placement) return
-            if (type !== ActorType.FishingHut) return
         }
     }
 
@@ -388,6 +411,82 @@ export class SettlementAI {
         const fishers = humans.filter(
             (human) => human.profession instanceof FishingProfession,
         )
+        const stoneMines = this.game.actors.filter(
+            (actor): actor is StoneMineActor =>
+                actor instanceof StoneMineActor &&
+                actor.player === this.owner &&
+                !actor.isDead(),
+        )
+        const miners = humans.filter(
+            (human) => human.profession instanceof MinerProfession,
+        )
+        const assignedMiners = new Set<HumanActor>()
+        const assignedMineIds = new Set<string>()
+
+        for (const mine of stoneMines) {
+            const existing = miners.find(
+                (human) =>
+                    !assignedMiners.has(human) &&
+                    human.profession instanceof MinerProfession &&
+                    human.profession.mineId === mine.id,
+            )
+            if (existing) {
+                assignedMiners.add(existing)
+                assignedMineIds.add(mine.id)
+            }
+        }
+
+        for (const mine of stoneMines) {
+            if (assignedMineIds.has(mine.id)) continue
+
+            const replacement =
+                miners.find((human) => !assignedMiners.has(human)) ?? idle.shift()
+
+            if (replacement) {
+                mine.recruitment.equip(replacement)
+                assignedMiners.add(replacement)
+                assignedMineIds.add(mine.id)
+            }
+        }
+
+        const gardens = this.game.actors.filter(
+            (actor): actor is VegetableGardenActor =>
+                actor instanceof VegetableGardenActor &&
+                actor.player === this.owner &&
+                !actor.isDead(),
+        )
+        const farmers = humans.filter(
+            (human) => human.profession instanceof FarmerProfession,
+        )
+        const assignedFarmers = new Set<HumanActor>()
+        const assignedGardenIds = new Set<string>()
+
+        for (const garden of gardens) {
+            const existing = farmers.find(
+                (human) =>
+                    !assignedFarmers.has(human) &&
+                    human.profession instanceof FarmerProfession &&
+                    human.profession.gardenId === garden.id,
+            )
+            if (existing) {
+                assignedFarmers.add(existing)
+                assignedGardenIds.add(garden.id)
+            }
+        }
+
+        for (const garden of gardens) {
+            if (assignedGardenIds.has(garden.id)) continue
+
+            const replacement =
+                farmers.find((human) => !assignedFarmers.has(human)) ?? idle.shift()
+
+            if (replacement) {
+                garden.recruitment.equip(replacement)
+                assignedFarmers.add(replacement)
+                assignedGardenIds.add(garden.id)
+            }
+        }
+
         while (builders.length < 2 && idle.length) {
             const human = idle.shift()!
             human.setProfession(new BuilderProfession(this.game, human))
@@ -465,6 +564,153 @@ export class SettlementAI {
             if (profession instanceof WoodcutterProfession)
                 profession.setCamp(woodStorage)
         }
+    }
+
+    private buildMissingVegetableGarden(
+        guildhall: GuildhallActor,
+        humans: HumanActor[],
+    ) {
+        const goals = LEVEL_GOALS[this.currentLevel - 1]!
+        if (
+            this.countBuildings(ActorType.VegetableGarden) >=
+            goals.vegetableGardens
+        )
+            return false
+        if (!this.hasWoodFor(ActorType.VegetableGarden)) return false
+
+        const builders = humans.filter(
+            (human) => human.profession instanceof BuilderProfession,
+        )
+        if (!builders.length) return false
+
+        return (
+            this.findPlacement(guildhall.position, ActorType.VegetableGarden) !==
+            undefined
+        )
+    }
+
+    private buildMissingStoneMine(
+        guildhall: GuildhallActor,
+        humans: HumanActor[],
+    ) {
+        const goals = LEVEL_GOALS[this.currentLevel - 1]!
+        if (this.countBuildings(ActorType.StoneMine) >= goals.stoneMines)
+            return false
+        if (!this.hasMineableRock()) return false
+        if (!this.hasWoodFor(ActorType.StoneMine)) return false
+
+        const builders = humans.filter(
+            (human) => human.profession instanceof BuilderProfession,
+        )
+        if (!builders.length) return false
+
+        return (
+            this.findPlacement(guildhall.position, ActorType.StoneMine) !==
+            undefined
+        )
+    }
+
+    private buildClockTower(origin: Position): boolean {
+        // Башня строится один раз, когда шахты накопили 100 камня.
+        if (this.countBuildings(ActorType.ClockTower) > 0) return false
+
+        const mines = this.game.actors.filter(
+            (actor): actor is StoneMineActor =>
+                actor instanceof StoneMineActor &&
+                actor.player === this.owner &&
+                !actor.isDead(),
+        )
+
+        const availableStone = mines.reduce(
+            (total, mine) => total + mine.stoneStock,
+            0,
+        )
+        if (availableStone < 100) return false
+
+        const [width, height] = this.game.world.getSize()
+        const maxRadius = Math.max(width, height)
+
+        // Ищем свободную площадку вокруг поселения, проверяя все повороты.
+        for (let radius = 8; radius < maxRadius; radius++) {
+            for (
+                let y = Math.max(1, origin[1] - radius);
+                y < Math.min(height - 1, origin[1] + radius);
+                y++
+            ) {
+                for (
+                    let x = Math.max(1, origin[0] - radius);
+                    x < Math.min(width - 1, origin[0] + radius);
+                    x++
+                ) {
+                    if (
+                        Math.max(
+                            Math.abs(x - origin[0]),
+                            Math.abs(y - origin[1]),
+                        ) !== radius
+                    ) continue
+
+                    const position: Position = [x, y]
+
+                    for (let rotation = 0; rotation < 4; rotation++) {
+                        if (
+                            !this.game.canPlaceBuildings(
+                                clockTowerBlueprint,
+                                [position],
+                                rotation,
+                                4,
+                            )
+                        ) continue
+
+                        const tower = this.game.spawnActor(
+                            ClockTowerActor,
+                            this.owner,
+                            position,
+                            rotation,
+                        )
+
+                        if (!tower) continue
+
+                        // Списываем камень только после успешного размещения.
+                        let remaining = 100
+                        for (const mine of mines) {
+                            if (remaining <= 0) break
+                            remaining -= mine.withdrawStone(remaining)
+                        }
+
+                        console.info(
+                            `[SettlementAI] Clock Tower built at ${x}, ${y}. 100 stone consumed.`,
+                        )
+                        return true
+                    }
+                }
+            }
+        }
+
+        return false
+    }
+
+    private hasMineableRock() {
+        let found = false
+        this.game.world.forEachTile((tile) => {
+            if (found) return
+            if (tile instanceof RockTile && tile.stoneStock > 0) found = true
+        })
+        return found
+    }
+
+    private hasWoodFor(type: ConstructionType) {
+        const cost = constructionCosts[type]
+        const wood = this.game.actors.reduce((total, actor) => {
+            if (
+                actor.player === this.owner &&
+                actor instanceof WoodStorageBuilding &&
+                !actor.isDead()
+            ) {
+                return total + actor.woodStock
+            }
+            return total
+        }, 0)
+        return wood >= cost
     }
 
     private findWoodStorage(): WoodStorageBuilding | undefined {
@@ -555,16 +801,17 @@ export class SettlementAI {
 
         if (!builders.length) return undefined
 
+        const step = type === ActorType.StoneMine ? 1 : 2
         for (let radius = minRadius; radius < maxRadius; radius += 2) {
             for (
                 let y = Math.max(1, Math.floor(origin[1] - radius));
                 y < Math.min(height - 1, origin[1] + radius);
-                y += 2
+                y += step
             ) {
                 for (
                     let x = Math.max(1, Math.floor(origin[0] - radius));
                     x < Math.min(width - 1, origin[0] + radius);
-                    x += 2
+                    x += step
                 ) {
                     const distance = Math.hypot(x - origin[0], y - origin[1])
                     if (distance < radius - 2 || distance > radius + 2) continue
@@ -605,6 +852,36 @@ export class SettlementAI {
                         )
                         if (!route) continue
                     }
+
+                    const blueprint = buildingBlueprints[type]
+                    if (
+                        !this.game.canPlaceBuildings(
+                            blueprint,
+                            [candidate.position],
+                            rotation,
+                            4,
+                        )
+                    )
+                        continue
+
+                    const workSpots = this.game.getBuildingWorkSpots(
+                        blueprint,
+                        candidate.position,
+                        rotation,
+                    )
+                    const reachable = builders.some((builder) =>
+                        this.game.pf.findRoute(
+                            builder.position,
+                            [
+                                {
+                                    target: candidate.position,
+                                    positions: workSpots.map(({ position }) => position),
+                                },
+                            ],
+                            false,
+                        ),
+                    )
+                    if (!reachable) continue
 
                     if (
                         this.game.placeConstructionSites(

@@ -787,38 +787,35 @@ test('restores the clock and starts new hunts only during daytime', () => {
     expect(hunter.preyId).toBe(prey.id)
 })
 
-test('meals use one meat per living human from their own stores', () => {
+test('meals use a full five-unit portion per living human from their own stores', () => {
     const { game, player, hut } = fixture()
     const hall = game.spawnActor(GuildhallActor, player, [25, 25])!
     hall.traits = []
-    game.spawnActor(HumanActor, player, [11, 16])!
+    const living = game.spawnActor(HumanActor, player, [11, 16])!
     const dead = game.spawnActor(HumanActor, player, [12, 16])!
     dead.hp = 0
     dead.hpRegen = 0
     const otherHut = game.spawnActor(HunterHutActor, new HumanPlayer(), [40, 10])!
-    otherHut.collectMeat(5)
-    hut.collectMeat(3)
-    hall.meatStock = 2
+    otherHut.collectMeat(20)
+    hut.collectMeat(6)
+    hall.meatStock = 4
 
     game.setTimeOfDay(7 * 60 + 59)
     game.tick(2_000)
-    expect(hut.meatStock).toBe(1)
-    expect(hall.meatStock).toBe(2)
-    game.tick()
-    expect(hut.meatStock).toBe(1)
+    // Two living residents eat 5 each; the dead resident does not eat.
+    expect(hut.meatStock).toBe(0)
+    expect(hall.meatStock).toBe(0)
+    expect(otherHut.meatStock).toBe(20)
+    expect(living.isStarving).toBe(false)
 
-    game.setTimeOfDay(11 * 60 + 59)
+    // No second withdrawal between meals or from another player's stores.
     game.tick(2_000)
     expect(hut.meatStock).toBe(0)
-    expect(hall.meatStock).toBe(1)
-
-    hall.collectMeat(4)
-    game.tick(20 * 60 * 2_000)
-    expect(hall.meatStock).toBe(1)
+    expect(hall.meatStock).toBe(0)
+    expect(otherHut.meatStock).toBe(20)
 
     game.setTimeOfDay(11 * 60 + 59)
-    expect(hall.meatStock).toBe(1)
     game.tick(2_000)
-    expect(hall.meatStock).toBe(0)
-    expect(otherHut.meatStock).toBe(5)
+    expect(living.isStarving).toBe(true)
+    expect(otherHut.meatStock).toBe(20)
 })

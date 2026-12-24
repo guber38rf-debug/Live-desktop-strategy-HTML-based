@@ -5,7 +5,9 @@ import {
     isConstructionType,
 } from '+game/actors/buildings/construction/costs'
 import { GateActor } from '+game/actors/buildings/gate/GateActor'
+import { type StoneMineActor, StoneMineActor as StoneMineActorClass } from '+game/actors/buildings/stoneMine/StoneMineActor'
 import type { GuildhallActor } from '+game/actors/buildings/guildhall/GuildhallActor'
+import { type VegetableGardenActor, VegetableGardenActor as VegetableGardenActorClass } from '+game/actors/buildings/vegetableGarden/VegetableGardenActor'
 import type { HunterHutActor } from '+game/actors/buildings/hunterHut/HunterHutActor'
 import {
     hasWoodStorage,
@@ -199,6 +201,15 @@ export const SelectedList = ({ humanPlayer, renderer }: SelectedListProps) => {
                             isGuildhallActor(singleActor)) && (
                             <HutStock hut={singleActor} />
                         )}
+                        {singleActor instanceof StoneMineActorClass && (
+                            <StoneMineDetails mine={singleActor} />
+                        )}
+                        {singleActor instanceof VegetableGardenActorClass && (
+                            <VegetableGardenDetails garden={singleActor} />
+                        )}
+                        {isGuildhallActor(singleActor) && (
+                            <GuildhallFoodStock hall={singleActor} />
+                        )}
                     </div>
                 )}
                 {singleActor instanceof GateActor &&
@@ -343,7 +354,10 @@ function buildingName(type: ConstructionType) {
     if (type === ActorType.GalleryStairs) return 'Timber Stairs'
     if (type === ActorType.TimberSpiralStairs) return 'Timber Spiral Stairs'
     if (type === ActorType.StoneGalleryStairs) return 'Stone Stairs'
-    return type === ActorType.WoodCamp ? 'Wood Camp' : type
+    if (type === ActorType.WoodCamp) return 'Wood Camp'
+    if (type === ActorType.StoneMine) return 'Stone Mine'
+    if (type === ActorType.VegetableGarden) return 'Vegetable Garden'
+    return type
 }
 
 const HumanDetails = ({ human, player }: { human: HumanActor; player: HumanPlayer }) => {
@@ -515,5 +529,99 @@ const HutStock = ({ hut }: { hut: HunterHutActor | GuildhallActor }) => {
                 {stock} / {hut.meatCapacity}
             </strong>
         </span>
+    )
+}
+
+const mineStatusLabels: Record<ReturnType<StoneMineActor['getStatus']>, string> = {
+    working: 'Работает',
+    waiting: 'Ожидает шахтёра',
+    depleted: 'Месторождение истощено',
+}
+
+const StoneMineDetails = ({ mine }: { mine: StoneMineActor }) => {
+    const subscribe = useCallback(
+        (refresh: () => void) =>
+            mine.game.emitter.on(
+                [
+                    'stoneStockChanged',
+                    'professionChanged',
+                    'actorAdded',
+                    'actorRemoved',
+                ],
+                refresh,
+            ),
+        [mine],
+    )
+    const stoneStock = useSyncExternalStore(subscribe, () => mine.stoneStock)
+    const status = useSyncExternalStore(subscribe, () => mine.getStatus())
+    return (
+        <>
+            <span>
+                Stone stock:{' '}
+                <strong className="font-bold text-game-gold tabular-nums">
+                    {stoneStock} / {mine.stoneCapacity}
+                </strong>
+            </span>
+            <span>
+                <strong className="font-semibold text-game-gold">
+                    {mineStatusLabels[status]}
+                </strong>
+            </span>
+        </>
+    )
+}
+
+const GuildhallFoodStock = ({ hall }: { hall: GuildhallActor }) => {
+    const subscribe = useCallback(
+        (refresh: () => void) =>
+            hall.game.emitter.on('vegetableStockChanged', refresh),
+        [hall],
+    )
+    const vegetables = useSyncExternalStore(subscribe, () => hall.vegetableStock)
+    return (
+        <span>
+            Vegetable stock:{' '}
+            <strong className="font-bold text-game-gold tabular-nums">
+                {vegetables} / {hall.vegetableCapacity}
+            </strong>
+        </span>
+    )
+}
+
+const gardenStatusLabels: Record<ReturnType<VegetableGardenActor['getStatus']>, string> = {
+    growing: 'Растёт',
+    ready: 'Урожай готов',
+    waiting: 'Ожидает фермера',
+}
+
+const VegetableGardenDetails = ({ garden }: { garden: VegetableGardenActor }) => {
+    const subscribe = useCallback(
+        (refresh: () => void) =>
+            garden.game.emitter.on(
+                ['gardenChanged', 'professionChanged', 'actorAdded', 'actorRemoved'],
+                refresh,
+            ),
+        [garden],
+    )
+    const ready = useSyncExternalStore(subscribe, () => garden.readyVegetables)
+    const status = useSyncExternalStore(subscribe, () => garden.getStatus())
+    const progress = useSyncExternalStore(subscribe, () =>
+        Math.round(garden.getCycleProgress() * 100),
+    )
+    return (
+        <>
+            <span>
+                Vegetables:{' '}
+                <strong className="font-bold text-game-gold tabular-nums">
+                    {ready}
+                </strong>{' '}
+                · {progress}%
+            </span>
+            <span>
+                <strong className="font-semibold text-game-gold">
+                    {gardenStatusLabels[status]}
+                </strong>
+            </span>
+        </>
     )
 }

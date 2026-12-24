@@ -92,12 +92,30 @@ export class StepTile extends Tile {
     }
 }
 
+export const STONE_PER_ROCK_SIZE = 100
+
 export class RockTile extends Tile {
     public type = TileType.Rock
     public rockSize: 1 | 2 | 3 = 2
+    public stoneStock = 2 * STONE_PER_ROCK_SIZE
 
     public override getData(): Partial<TileJSON> {
-        return { ...super.getData(), rockSize: this.rockSize }
+        return {
+            ...super.getData(),
+            rockSize: this.rockSize,
+            stoneStock: this.stoneStock,
+        }
+    }
+    public override fromJSON(json: TileJSON) {
+        super.fromJSON(json)
+        this.stoneStock = Math.max(
+            0,
+            Math.floor(
+                Number.isFinite(json.stoneStock)
+                    ? json.stoneStock!
+                    : this.rockSize * STONE_PER_ROCK_SIZE,
+            ),
+        )
     }
     public canBuild = false
     public canWalk = false

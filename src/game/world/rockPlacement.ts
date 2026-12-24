@@ -1,5 +1,5 @@
 import { type Position } from '../types'
-import { RockTile } from './Tile'
+import { RockTile, STONE_PER_ROCK_SIZE } from './Tile'
 import { type TileGrid, TileType } from './types'
 
 export const SMALL_ROCK_TOP = 0.41
@@ -35,6 +35,7 @@ export function prepareRockPlacement(
                       height: tile.height,
                       color: tile.color,
                       rockSize: size,
+                      stoneStock: size * STONE_PER_ROCK_SIZE,
                   })
                 : Object.assign(
                       Object.create(Object.getPrototypeOf(tile)) as typeof tile,

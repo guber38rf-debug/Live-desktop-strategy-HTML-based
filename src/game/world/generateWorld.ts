@@ -12,7 +12,7 @@ import { World } from './World'
 export const DEFAULT_WORLD_SEED = 18
 
 const WORLD_TEST_SCALE = 1
-const WIDTH = 224 * WORLD_TEST_SCALE
+const WIDTH = 290 * WORLD_TEST_SCALE
 const HEIGHT = 208 * WORLD_TEST_SCALE
 
 type TerrainNoise = ReturnType<typeof createTerrainNoise>

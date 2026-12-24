@@ -20,6 +20,10 @@ export class GuildhallActor extends WoodStorageBuilding {
     public woodStock = this.woodCapacity
     public readonly meatCapacity = 300
     public meatStock = this.meatCapacity
+    public readonly vegetableCapacity = 500
+    public vegetableStock = 0
+
+    public goldStock = 0
 
     public traits: BuildingTrait[] = [
         new ResidenceTrait(this, {
@@ -41,7 +45,11 @@ export class GuildhallActor extends WoodStorageBuilding {
     }
 
     public collectMeat(amount: number) {
-        const accepted = Math.max(0, Math.min(amount, this.getFreeMeatStorage()))
+        if (!Number.isFinite(amount) || amount <= 0) return 0
+        const accepted = Math.max(
+            0,
+            Math.min(Math.floor(amount), this.getFreeMeatStorage()),
+        )
         if (accepted > 0) {
             this.meatStock += accepted
             this.game.emitter.emit('meatStockChanged', this)
@@ -50,11 +58,65 @@ export class GuildhallActor extends WoodStorageBuilding {
     }
 
     public withdrawMeat(amount: number): number {
-        const withdrawn = Math.min(this.meatStock, amount)
+        if (!Number.isFinite(amount) || amount <= 0) return 0
+        const withdrawn = Math.min(
+            Math.max(0, Math.floor(this.meatStock)),
+            Math.floor(amount),
+        )
         if (withdrawn <= 0) return 0
 
         this.meatStock -= withdrawn
         this.game.emitter.emit('meatStockChanged', this)
+        return withdrawn
+    }
+
+    public getFreeVegetableStorage() {
+        return Math.max(0, this.vegetableCapacity - this.vegetableStock)
+    }
+
+    public collectVegetables(amount: number): number {
+        if (!Number.isFinite(amount) || amount <= 0) return 0
+        const accepted = Math.min(
+            Math.floor(amount),
+            this.getFreeVegetableStorage(),
+        )
+        if (accepted <= 0) return 0
+        this.vegetableStock += accepted
+        this.game.emitter.emit('vegetableStockChanged', this)
+        return accepted
+    }
+
+    public withdrawVegetables(amount: number): number {
+        if (!Number.isFinite(amount) || amount <= 0) return 0
+        const withdrawn = Math.min(
+            Math.max(0, Math.floor(this.vegetableStock)),
+            Math.floor(amount),
+        )
+        if (withdrawn <= 0) return 0
+        this.vegetableStock -= withdrawn
+        this.game.emitter.emit('vegetableStockChanged', this)
+        return withdrawn
+    }
+
+    public depositGold(amount: number): number {
+        if (!Number.isFinite(amount) || amount <= 0) return 0
+        const accepted = Math.floor(amount)
+        if (accepted <= 0) return 0
+        this.goldStock += accepted
+        this.game.emitter.emit('goldStockChanged', this)
+        return accepted
+    }
+
+    public withdrawGold(amount: number): number {
+        if (!Number.isFinite(amount) || amount <= 0) return 0
+        const withdrawn = Math.min(
+            Math.max(0, Math.floor(this.goldStock)),
+            Math.floor(amount),
+        )
+        if (withdrawn <= 0) return 0
+
+        this.goldStock -= withdrawn
+        this.game.emitter.emit('goldStockChanged', this)
         return withdrawn
     }
 
@@ -83,16 +145,43 @@ export class GuildhallActor extends WoodStorageBuilding {
     }
 
     public toJSON() {
-        return { ...super.toJSON(), meatStock: this.meatStock }
+        return {
+            ...super.toJSON(),
+            meatStock: this.meatStock,
+            vegetableStock: this.vegetableStock,
+            goldStock: this.goldStock,
+        }
     }
 
     public fromJSON(
-        json: ReturnType<WoodStorageBuilding['toJSON']> & { meatStock?: number },
+        json: ReturnType<WoodStorageBuilding['toJSON']> & {
+            meatStock?: number
+            vegetableStock?: number
+            goldStock?: number
+        },
     ) {
         super.fromJSON(json)
         this.meatStock = Math.max(
             0,
-            Math.min(json.meatStock ?? this.meatCapacity, this.meatCapacity),
+            Math.min(
+                Number.isFinite(json.meatStock)
+                    ? Math.floor(json.meatStock!)
+                    : this.meatCapacity,
+                this.meatCapacity,
+            ),
+        )
+        this.vegetableStock = Math.max(
+            0,
+            Math.min(
+                Number.isFinite(json.vegetableStock)
+                    ? Math.floor(json.vegetableStock!)
+                    : 0,
+                this.vegetableCapacity,
+            ),
+        )
+        this.goldStock = Math.max(
+            0,
+            Number.isFinite(json.goldStock) ? Math.floor(json.goldStock!) : 0,
         )
     }
 }

@@ -38,7 +38,7 @@ export const resourceDefinitions: Record<ResourceType, ResourceDefinition> = {
     [ResourceType.Stone]: {
         label: 'Камень',
         category: 'material',
-        implemented: false,
+        implemented: true,
     },
     [ResourceType.Meat]: {
         label: 'Мясо',
@@ -53,7 +53,7 @@ export const resourceDefinitions: Record<ResourceType, ResourceDefinition> = {
     [ResourceType.Vegetables]: {
         label: 'Овощи',
         category: 'food',
-        implemented: false,
+        implemented: true,
     },
     [ResourceType.Morale]: {
         label: 'Мораль',
@@ -63,6 +63,6 @@ export const resourceDefinitions: Record<ResourceType, ResourceDefinition> = {
     [ResourceType.Gold]: {
         label: 'Золото',
         category: 'currency',
-        implemented: false,
+        implemented: true,
     },
 }

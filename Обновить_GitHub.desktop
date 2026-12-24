@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Обновить GitHub
+Comment=Отправить изменения проекта в GitHub
+Exec=/home/dmitru/Projects/Live-desktop-strategy-HTML-based/update-github.sh
+Terminal=true
+Categories=Development;
