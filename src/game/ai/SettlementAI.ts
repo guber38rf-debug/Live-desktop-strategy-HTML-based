@@ -1,5 +1,6 @@
 import { ConstructionSiteActor } from '+game/actors/buildings/construction/ConstructionSiteActor'
 import { GuildhallActor } from '+game/actors/buildings/guildhall/GuildhallActor'
+import { guildhallBlueprint } from '+game/actors/buildings/guildhall/GuildhallBlueprint'
 import { HunterHutActor } from '+game/actors/buildings/hunterHut/HunterHutActor'
 import { StoneWallActor } from '+game/actors/buildings/stoneWall/StoneWallActor'
 import { StoneGateActor } from '+game/actors/buildings/stoneGate/StoneGateActor'
@@ -48,6 +49,7 @@ export class SettlementAI {
     private elapsedTicks = 0
     private stopped = false
     private currentLevel = 1
+    private initialGuildhallSearchCompleted = false
 
     constructor(
         private readonly game: Game,
@@ -79,8 +81,12 @@ export class SettlementAI {
                 actor.player === this.owner &&
                 !actor.isDead(),
         )
-        // The player places the initial Guildhall; AI takes over immediately after.
-        if (!guildhall) return
+        // The settlement starts autonomously: the AI finds a valid central site
+        // and creates its Guildhall without asking the player to place it.
+        if (!guildhall) {
+            this.spawnInitialGuildhall()
+            return
+        }
 
         const humans = this.game.findActorsByType(ActorType.Human)
             .filter((actor): actor is HumanActor => actor instanceof HumanActor)
@@ -116,6 +122,57 @@ export class SettlementAI {
             this.findPlacement(guildhall.position, type)
             return
         }
+    }
+
+    private spawnInitialGuildhall() {
+        if (this.initialGuildhallSearchCompleted) return
+        this.initialGuildhallSearchCompleted = true
+
+        const [width, height] = this.game.world.getSize()
+        const centerX = Math.floor(width / 2)
+        const centerY = Math.floor(height / 2)
+        const maxRadius = Math.max(width, height)
+
+        // Search from the map centre outwards and test every building rotation.
+        for (let radius = 0; radius < maxRadius; radius++) {
+            for (
+                let y = Math.max(0, centerY - radius);
+                y <= Math.min(height - 1, centerY + radius);
+                y++
+            ) {
+                for (
+                    let x = Math.max(0, centerX - radius);
+                    x <= Math.min(width - 1, centerX + radius);
+                    x++
+                ) {
+                    if (Math.max(Math.abs(x - centerX), Math.abs(y - centerY)) !== radius) continue
+
+                    const position: Position = [x, y]
+
+                    for (let rotation = 0; rotation < 4; rotation++) {
+                        if (!this.game.canPlaceBuildings(guildhallBlueprint, [position], rotation)) continue
+
+                        const guildhall = this.game.spawnActor(
+                            GuildhallActor,
+                            this.owner,
+                            position,
+                            rotation,
+                        )
+
+                        if (guildhall) {
+                            console.info(
+                                `[SettlementAI] Initial Guildhall placed at ${x}, ${y}, rotation ${rotation}.`,
+                            )
+                            return
+                        }
+                    }
+                }
+            }
+        }
+
+        console.error(
+            '[SettlementAI] Could not find a valid position for the initial Guildhall in any rotation.',
+        )
     }
 
     private buildPerimeter(origin: Position, requestedRadius: number, humans: HumanActor[]) {
@@ -322,6 +379,21 @@ export class SettlementAI {
             ? this.currentLevel >= 4 ? 34 : this.currentLevel >= 2 ? 22 : 8
             : 8
         const maxRadius = Math.max(width, height)
+
+        // The builder list stays unchanged during a placement search.
+        // Collect it once instead of rebuilding it for every candidate tile.
+        const builders = this.game
+            .findActorsByType(ActorType.Human)
+            .filter(
+                (actor): actor is HumanActor =>
+                    actor instanceof HumanActor &&
+                    actor.player === this.owner &&
+                    actor.profession instanceof BuilderProfession &&
+                    !actor.isDead(),
+            )
+
+        if (!builders.length) return undefined
+
         for (let radius = minRadius; radius < maxRadius; radius += 2) {
             for (let y = Math.max(1, Math.floor(origin[1] - radius)); y < Math.min(height - 1, origin[1] + radius); y += 2) {
                 for (let x = Math.max(1, Math.floor(origin[0] - radius)); x < Math.min(width - 1, origin[0] + radius); x += 2) {
@@ -332,15 +404,6 @@ export class SettlementAI {
             }
             candidates.sort((a, b) => a.distance - b.distance)
             for (const candidate of candidates) {
-                const builders = this.game
-                    .findActorsByType(ActorType.Human)
-                    .filter(
-                        (actor): actor is HumanActor =>
-                            actor instanceof HumanActor &&
-                            actor.player === this.owner &&
-                            actor.profession instanceof BuilderProfession &&
-                            !actor.isDead(),
-                    )
                 for (let rotation = 0; rotation < 4; rotation++) {
                     if (
                         this.game.placeConstructionSites(
@@ -348,6 +411,7 @@ export class SettlementAI {
                             type,
                             [{ position: candidate.position }],
                             rotation,
+                            4,
                         )
                     ) return candidate.position
                 }

@@ -14,6 +14,7 @@ import { generateWorld } from '+game/world/generateWorld'
 import { random } from '+helpers/random'
 import { Button } from '+ui/components/base/Button'
 import { WoodIcon } from '+ui/components/icons/WoodIcon'
+import { t } from '+ui/i18n'
 import { Tab } from '+ui/components/tabs/Tab'
 import { Tabs } from '+ui/components/tabs/Tabs'
 import { useLocalStorage } from '+ui/hooks/useLocalStorage'
@@ -114,7 +115,6 @@ function App() {
         floraSpawner.bulkSpawnPlants()
         game.wildlife?.seed(seed)
 
-        if (!isShowcase) humanPlayer.selectBuilding(ActorType.Guildhall, undefined, true)
 
         return { game, humanPlayer }
     }, [toLoadJSON, forceReloadCount, isShowcase, newGameSeed])
@@ -202,7 +202,7 @@ function App() {
                     role="alert"
                     className="fixed bottom-4 left-4 z-30 rounded-lg bg-black/80 p-3 text-white"
                 >
-                    The game renderer could not start.
+                    Не удалось запустить игровой рендерер.
                 </div>
             )}
             {!isShowcase && (
@@ -236,20 +236,20 @@ function App() {
                             {!isShowcase && (
                                 <Button
                                     className="px-2.5"
-                                    label="Continue"
+                                    label="Продолжить"
                                     onClick={() => setGameMenuOpen(false)}
                                 />
                             )}
                             <Button
                                 className="px-2.5"
-                                label="New Game"
+                                label="Новая игра"
                                 icon={<FilePlus size={16} aria-hidden="true" />}
                                 onClick={newGame}
                             />
                             {!isShowcase && (
                                 <Button
                                     className="px-2.5"
-                                    label="Save"
+                                    label="Сохранить"
                                     icon={<Save size={16} aria-hidden="true" />}
                                     onClick={() => {
                                         setSavedJson(game.toJSON())
@@ -260,7 +260,7 @@ function App() {
                             {savedJson && (
                                 <Button
                                     className="px-2.5"
-                                    label="Load"
+                                    label="Загрузить"
                                     icon={<FolderOpen size={16} aria-hidden="true" />}
                                     onClick={() => loadGame(savedJson)}
                                 />
@@ -277,7 +277,7 @@ function App() {
                         {rightMenuOpen && (
                             <div className="flex h-full flex-col overflow-auto">
                                 <Tabs>
-                                    <Tab label="Game" icon={Gamepad2}>
+                                    <Tab label="Игра" icon={Gamepad2}>
                                         <div className="flex flex-wrap items-center justify-center gap-2 p-4">
                                             <Button
                                                 className="px-2.5"
@@ -316,17 +316,17 @@ function App() {
                                         </div>
                                     </Tab>
 
-                                    <Tab label="Spawn" icon={Users}>
+                                    <Tab label="Создание объектов" icon={Users}>
                                         <SpawnList
                                             game={game}
                                             humanPlayer={humanPlayer}
                                         />
                                     </Tab>
 
-                                    <Tab label="Config" icon={Settings}>
+                                    <Tab label="Настройки" icon={Settings}>
                                         <ConfigForm game={game} />
                                     </Tab>
-                                    <Tab label="Terrain" icon={Mountain}>
+                                    <Tab label="Рельеф" icon={Mountain}>
                                         <TerrainEditor
                                             interactions={
                                                 renderer?.game === game
@@ -342,7 +342,7 @@ function App() {
                                 </Tabs>
                                 <div className="mt-auto flex items-center justify-center gap-2 border-0 border-t border-solid border-game-gold/60 bg-black/45 p-4 backdrop-blur-[15px]">
                                     <Button
-                                        label={started ? 'Stop' : 'Start'}
+                                        label={started ? 'Остановить' : 'Запустить'}
                                         onClick={() => {
                                             if (renderer?.game !== game) return
                                             if (started) game.stop()
@@ -351,7 +351,7 @@ function App() {
                                     />
                                     {!started && (
                                         <Button
-                                            label="Tick"
+                                            label="Шаг"
                                             onClick={() => game.tick()}
                                         />
                                     )}
@@ -404,6 +404,10 @@ const SettlementStatus = ({
             ),
         [game],
     )
+    const speed = useSyncExternalStore(
+        useCallback((refresh: () => void) => game.emitter.on('speedChanged', refresh), [game]),
+        () => game.speedMultiplier,
+    )
     const population = useSyncExternalStore(
         subscribe,
         () =>
@@ -436,26 +440,36 @@ const SettlementStatus = ({
     return (
         <div className="pointer-events-auto fixed top-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-4 rounded-lg bg-black/50 px-4 py-2 whitespace-nowrap backdrop-blur-[15px] max-[540px]:gap-2 max-[540px]:px-2">
             <GameClock game={game} />
+            <span className="inline-flex items-center gap-1" aria-label="Скорость игры">
+                {[1, 5, 10, 50].map((value) => (
+                    <Button
+                        key={value}
+                        className={`min-w-0 px-2 py-1 text-xs ${speed === value ? 'ring-1 ring-game-gold' : ''}`}
+                        label={`×${value}`}
+                        onClick={() => game.setSpeedMultiplier(value)}
+                    />
+                ))}
+            </span>
             <span aria-hidden="true" className="h-4 w-px shrink-0 bg-game-gold/60" />
             <span className="inline-flex items-center gap-2">
                 <span className="inline-flex text-game-gold">
                     <Users size={16} aria-hidden="true" />
                 </span>
-                <span className="max-[540px]:sr-only">Population:</span>
+                <span className="max-[540px]:sr-only">Население:</span>
                 <strong className="font-semibold text-game-gold">{population}</strong>
             </span>
             <span className="inline-flex items-center gap-2">
                 <span className="inline-flex text-game-gold">
                     <WoodIcon />
                 </span>
-                <span className="max-[540px]:sr-only">Wood:</span>
+                <span className="max-[540px]:sr-only">Древесина:</span>
                 <strong className="font-semibold text-game-gold">{wood}</strong>
             </span>
             <span className="inline-flex items-center gap-2">
                 <span className="inline-flex text-game-gold">
                     <Beef size={16} aria-hidden="true" />
                 </span>
-                <span className="max-[540px]:sr-only">Meat:</span>
+                <span className="max-[540px]:sr-only">Мясо:</span>
                 <strong className="font-semibold text-game-gold">{meat}</strong>
             </span>
             <Button

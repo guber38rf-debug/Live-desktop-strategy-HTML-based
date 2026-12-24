@@ -88,12 +88,12 @@ export const SelectedList = ({ humanPlayer, renderer }: SelectedListProps) => {
     const singleActor = selectedActors.length === 1 ? selectedActors[0] : undefined
     const subscribeSettlementLevel = useCallback(
         (refresh: () => void) =>
-            singleActor?.game.emitter.on('settlementLevelChanged', refresh) ?? (() => {}),
+            singleActor?.game?.emitter?.on('settlementLevelChanged', refresh) ?? (() => {}),
         [singleActor],
     )
     const settlementLevel = useSyncExternalStore(
         subscribeSettlementLevel,
-        () => singleActor?.game.settlementLevel ?? 1,
+        () => singleActor?.game?.settlementLevel ?? 1,
     )
     const [showBuildPicker, setShowBuildPicker] = useState(false)
     const [showGroupBuildPicker, setShowGroupBuildPicker] = useState(false)

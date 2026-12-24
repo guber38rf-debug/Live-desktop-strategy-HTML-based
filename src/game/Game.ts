@@ -67,7 +67,10 @@ export class Game {
     public readonly wildlife?: WildlifePopulation
     loop: any
     public settlementLevel = 1
+    public speedMultiplier = 1
     private clockMinutes = 8 * 60
+    private actorTickDepth = 0
+    private actorTickSnapshots: Actor[][] = []
 
     public emitter = new Emitter<{
         tick: undefined
@@ -80,11 +83,18 @@ export class Game {
         woodStockChanged: WoodStorageBuilding
         meatStockChanged: HunterHutActor | GuildhallActor
         settlementLevelChanged: number
+        speedChanged: undefined
         constructionProgress: ConstructionSiteActor
         professionChanged: HumanActor
         started: undefined
         stopped: undefined
     }>('Game')
+
+    public setSpeedMultiplier(speed: number) {
+        if (![1, 5, 10, 50].includes(speed) || speed === this.speedMultiplier) return
+        this.speedMultiplier = speed
+        this.emitter.emit('speedChanged')
+    }
 
     public setSettlementLevel(level: number) {
         const nextLevel = Math.max(this.settlementLevel, Math.min(4, Math.floor(level)))
@@ -108,8 +118,11 @@ export class Game {
         let previousTick = performance.now()
         this.loop = setInterval(() => {
             const now = performance.now()
-            this.tick(now - previousTick)
+            const elapsed = now - previousTick
             previousTick = now
+            for (let step = 0; step < this.speedMultiplier; step++) {
+                this.tick(elapsed)
+            }
         }, config.core.tickTime)
 
         this.world.emitter.on('tailUpdate', this.refreshTerrain)
@@ -168,10 +181,23 @@ export class Game {
         )
         this.pf.tick()
         this.wildlife?.tick(deltaMs)
-        // Combat can remove a unit while other actors still have this tick to run.
-        for (const actor of [...this.actors]) {
-            if (actor.isDead() && isWalkableActor(actor)) continue
-            actor.tick()
+        // Reuse snapshots while preserving iteration if actors are added,
+        // removed, or replaced during a tick. Nested ticks get their own buffer.
+        const snapshotDepth = this.actorTickDepth++
+        const snapshot =
+            this.actorTickSnapshots[snapshotDepth] ??
+            (this.actorTickSnapshots[snapshotDepth] = [])
+        snapshot.length = 0
+        for (const actor of this.actors) snapshot.push(actor)
+
+        try {
+            for (const actor of snapshot) {
+                if (actor.isDead() && isWalkableActor(actor)) continue
+                actor.tick()
+            }
+        } finally {
+            snapshot.length = 0
+            this.actorTickDepth--
         }
         this.emitter.emit('tick')
     }
@@ -455,6 +481,7 @@ export class Game {
         blueprint: ActorBlueprint,
         positions: Position[],
         rotation: number,
+        minimumSpacing = 0,
     ) {
         const proposed = new Set<string>()
         for (const position of positions) {
@@ -472,17 +499,28 @@ export class Game {
             }
         }
 
+        const spacing = Math.max(0, Math.floor(minimumSpacing))
+
         return !this.actors.some((actor) => {
             if (actor.type === ActorType.Tree)
                 return proposed.has(actor.position.join(','))
-            return (
-                isBuildingActor(actor) &&
-                this.buildingTiles(actor.blueprint, actor.position, actor.rotation).some(
-                    ([position, TileClass]) =>
-                        occupiesBuildingSpace(TileClass) &&
-                        proposed.has(position.join(',')),
-                )
-            )
+            if (!isBuildingActor(actor)) return false
+
+            return this.buildingTiles(
+                actor.blueprint,
+                actor.position,
+                actor.rotation,
+            ).some(([position, TileClass]) => {
+                if (!occupiesBuildingSpace(TileClass)) return false
+
+                const [x, y] = position
+                for (let dy = -spacing; dy <= spacing; dy++) {
+                    for (let dx = -spacing; dx <= spacing; dx++) {
+                        if (proposed.has(`${x + dx},${y + dy}`)) return true
+                    }
+                }
+                return false
+            })
         })
     }
 
@@ -491,6 +529,7 @@ export class Game {
         type: ConstructionType,
         placements: { position: Position; seed?: number }[],
         rotation: number,
+        minimumSpacing = 0,
     ) {
         const available = (Array.isArray(builders) ? builders : [builders]).filter(
             (builder) => !builder.isDead() && this.getActorById(builder.id) === builder,
@@ -503,6 +542,7 @@ export class Game {
                 blueprint,
                 placements.map(({ position }) => position),
                 rotation,
+                minimumSpacing,
             )
         ) {
             return false
