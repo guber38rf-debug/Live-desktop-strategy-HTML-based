@@ -537,19 +537,34 @@ export class SettlementAI {
     }
 
     private assignWorkers(humans: HumanActor[], guildhall: GuildhallActor) {
-        const builders = humans.filter(
+        const livingHumans = humans.filter((human) => !human.isDead())
+        const builders = livingHumans.filter(
             (human) => human.profession instanceof BuilderProfession,
         )
-        const woodcutters = humans.filter(
+        const woodcutters = livingHumans.filter(
             (human) => human.profession instanceof WoodcutterProfession,
         )
-        const hunters = humans.filter(
+        const hunters = livingHumans.filter(
             (human) => human.profession instanceof HunterProfession,
         )
-        const guardians = humans.filter(
+        const guardians = livingHumans.filter(
             (human) => human.profession instanceof GuardianProfession,
         )
-        const idle = humans.filter((human) => !human.profession)
+        const idle = livingHumans.filter((human) => !human.profession)
+
+        // Always reserve at least one living resident for construction.
+        // Builders are assigned before mines, gardens, or other workplaces
+        // can consume the last available worker.
+        if (!builders.length) {
+            const human =
+                idle.shift() ??
+                woodcutters.pop() ??
+                livingHumans.find((candidate) => !candidate.profession)
+            if (human) {
+                human.setProfession(new BuilderProfession(this.game, human))
+                builders.push(human)
+            }
+        }
 
         const fishingHuts = this.game.actors.filter(
             (actor): actor is FishingHutActor =>
@@ -636,20 +651,7 @@ export class SettlementAI {
             }
         }
 
-        // Construction must never stall because every resident has a job.
-        // Prefer idle residents, then take surplus woodcutters. If there is
-        // still no builder, convert the last woodcutter as well: builders can
-        // gather wood themselves, but an empty builder queue cannot progress.
-        while (builders.length < 2) {
-            const human =
-                idle.shift() ??
-                (woodcutters.length > (builders.length === 0 ? 0 : 1)
-                    ? woodcutters.pop()
-                    : undefined)
-            if (!human) break
-            human.setProfession(new BuilderProfession(this.game, human))
-            builders.push(human)
-        }
+        // Keep the reserved builder available even when the settlement is fully staffed.
 
         if (!woodcutters.length && idle.length) {
             const human = idle.shift()!
