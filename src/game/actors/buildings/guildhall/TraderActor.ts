@@ -8,13 +8,14 @@ import { isSamePosition } from '+helpers/math'
 import { type GuildhallActor } from './GuildhallActor'
 
 /** Maximum resource units a single trader can carry. */
-export const TRADER_CAPACITY = 40
+export const TRADER_CAPACITY = 50
 
 /** Gold paid per unit of each resource. */
 export const TRADE_RATES = {
     vegetables: 10,
     meat: 5,
     fish: 15,
+    stone: 50,
 } as const
 
 export type TraderState = 'travelingToHall' | 'trading' | 'leaving' | 'done'
@@ -160,6 +161,7 @@ export class TraderActor extends WalkableActor {
         meat: 0,
         fish: 0,
         vegetables: 0,
+        stone: 0,
     }
 
     private targetHallId?: string
@@ -278,6 +280,7 @@ export class TraderActor extends WalkableActor {
         this.carried.meat = 0
         this.carried.vegetables = 0
         this.carried.fish = 0
+        this.carried.stone = 0
 
         const fishHuts = this.game.actors.filter(
             (actor): actor is FishingHutActor =>
@@ -286,7 +289,7 @@ export class TraderActor extends WalkableActor {
                 !actor.isDead(),
         )
 
-        const kinds = ['meat', 'vegetables', 'fish'] as const
+        const kinds = ['meat', 'vegetables', 'fish', 'stone'] as const
 
         for (const kind of kinds) {
             if (remainingCapacity <= 0) break
@@ -296,7 +299,9 @@ export class TraderActor extends WalkableActor {
                     ? hall.meatStock
                     : kind === 'vegetables'
                       ? hall.vegetableStock
-                      : fishHuts.reduce((sum, hut) => sum + hut.fishStock, 0)
+                      : kind === 'fish'
+                      ? fishHuts.reduce((sum, hut) => sum + hut.fishStock, 0)
+                      : Math.max(0, hall.stoneStock - 100)
 
             const rate = TRADE_RATES[kind]
             const availableUnits = Number.isFinite(available)
@@ -315,7 +320,7 @@ export class TraderActor extends WalkableActor {
                 withdrawn = hall.withdrawMeat(requested)
             } else if (kind === 'vegetables') {
                 withdrawn = hall.withdrawVegetables(requested)
-            } else {
+            } else if (kind === 'fish') {
                 let remaining = requested
                 for (const hut of fishHuts) {
                     if (remaining <= 0) break
@@ -323,6 +328,8 @@ export class TraderActor extends WalkableActor {
                     withdrawn += amount
                     remaining -= amount
                 }
+            } else {
+                withdrawn = hall.withdrawStone(requested)
             }
 
             this.carried[kind] = withdrawn
@@ -332,7 +339,8 @@ export class TraderActor extends WalkableActor {
         const gold =
             Math.floor((this.carried.meat ?? 0) / TRADE_RATES.meat) +
             Math.floor((this.carried.vegetables ?? 0) / TRADE_RATES.vegetables) +
-            Math.floor((this.carried.fish ?? 0) / TRADE_RATES.fish)
+            Math.floor((this.carried.fish ?? 0) / TRADE_RATES.fish) +
+            Math.floor((this.carried.stone ?? 0) / TRADE_RATES.stone)
 
         if (gold > 0) hall.depositGold(Math.floor(gold))
 
@@ -411,6 +419,7 @@ export class TraderActor extends WalkableActor {
             meat: json.carried?.meat ?? 0,
             vegetables: json.carried?.vegetables ?? 0,
             fish: json.carried?.fish ?? 0,
+            stone: json.carried?.stone ?? 0,
         }
         this.hallApproach = json.hallApproach
             ? ([...json.hallApproach] as Position)

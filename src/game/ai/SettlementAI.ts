@@ -208,14 +208,6 @@ export class SettlementAI {
     }
 
     private updateTrading(guildhall: GuildhallActor): void {
-        const activeTrader = this.game.actors.some(
-            (actor) =>
-                actor instanceof TraderActor &&
-                actor.player === this.owner &&
-                actor.state !== 'done',
-        )
-        if (activeTrader) return
-
         const fishStock = this.game.actors.reduce(
             (total, actor) =>
                 actor instanceof FishingHutActor &&
@@ -226,16 +218,37 @@ export class SettlementAI {
             0,
         )
 
-        const totalFood =
-            guildhall.meatStock + guildhall.vegetableStock + fishStock
-        if (!(totalFood >= 1)) return
+        const maxStock = Math.max(
+            guildhall.meatStock,
+            guildhall.vegetableStock,
+            fishStock,
+            Math.max(0, guildhall.stoneStock - 100),
+        )
+        if (maxStock < 1) return
+
+        // One trader per 125 available units, up to four traders.
+        // Any single resource reaching 500 units therefore brings four traders.
+        const targetTraderCount = Math.max(1, Math.min(4, Math.ceil(maxStock / 125)))
+        const activeTraders = this.game.actors.filter(
+            (actor): actor is TraderActor =>
+                actor instanceof TraderActor &&
+                actor.player === this.owner &&
+                actor.state !== 'done',
+        )
+        if (activeTraders.length >= targetTraderCount) return
 
         this.game.pf.update()
         const [width, height] = this.game.world.getSize()
+        const occupiedEdges = new Set(
+            activeTraders.map((trader) => trader.spawnPosition.join(',')),
+        )
+        let traderCount = activeTraders.length
 
-        // Probe only the eight map-edge points, and only spawn a trader
-        // where both the trip to the hall and the return trip are possible.
+        // Probe the eight map-edge points. Spawn only where both legs of the
+        // round trip are possible, and never place two traders on one edge.
         for (const position of getTraderEdgePositions(width, height)) {
+            if (traderCount >= targetTraderCount) break
+            if (occupiedEdges.has(position.join(','))) continue
             if (!this.game.pf.canStandOnGround(position)) continue
 
             const outbound = findHallRoute(this.game, guildhall, position)
@@ -257,7 +270,8 @@ export class SettlementAI {
             trader.targetHall = guildhall
             trader.hallApproach = [...outbound.target] as Position
             trader.exitPosition = [...position] as Position
-            return
+            occupiedEdges.add(position.join(','))
+            traderCount++
         }
     }
 

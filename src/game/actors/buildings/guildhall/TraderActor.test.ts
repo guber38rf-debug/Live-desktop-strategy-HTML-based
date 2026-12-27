@@ -98,7 +98,7 @@ test('withdraws resources, credits per-unit gold, caps at capacity, and returns 
     const firstHut = game.spawnActor(FishingHutActor, player, [8, 8])!
     const secondHut = game.spawnActor(FishingHutActor, player, [52, 8])!
     hall.meatStock = 10
-    hall.vegetableStock = 5
+    hall.vegetableStock = 10
     firstHut.fishStock = 20
     secondHut.fishStock = 30
 
@@ -113,22 +113,58 @@ test('withdraws resources, credits per-unit gold, caps at capacity, and returns 
     expect(trader.exitPosition).toEqual(spawn)
 
     // Buy only complete price bundles, in meat -> vegetables -> fish order.
-    expect(trader.carried).toEqual({ meat: 10, vegetables: 0, fish: 30 })
+    expect(trader.carried).toEqual({ meat: 10, vegetables: 10, fish: 30, stone: 0 })
     expect(
         Object.values(trader.carried).reduce((sum, amount) => sum + amount, 0),
     ).toBe(TRADER_CAPACITY)
+    expect(TRADER_CAPACITY).toBe(50)
     expect(hall.meatStock).toBe(0)
-    expect(hall.vegetableStock).toBe(5)
+    expect(hall.vegetableStock).toBe(0)
     expect(firstHut.fishStock).toBe(0)
     expect(secondHut.fishStock).toBe(20)
     expect(hall.goldStock).toBe(
-        10 / TRADE_RATES.meat + 30 / TRADE_RATES.fish,
+        10 / TRADE_RATES.meat +
+        10 / TRADE_RATES.vegetables +
+        30 / TRADE_RATES.fish,
     )
 
     const save = JSON.parse(JSON.stringify(game.toJSON()))
     const loaded = Game.fromJSON(save)
     const loadedHall = loaded.getActorById(hall.id) as GuildhallActor
     expect(loadedHall.goldStock).toBe(hall.goldStock)
+})
+
+test('spawns four traders when one resource reaches 500', () => {
+    const { game, player, hall } = fixture()
+    hall.vegetableStock = 500
+    const ai = new SettlementAI(game, player)
+    try {
+        ;(ai as unknown as { updateSettlement(): void }).updateSettlement()
+        const traders = game.actors.filter(
+            (actor): actor is TraderActor => actor instanceof TraderActor,
+        )
+        expect(traders).toHaveLength(4)
+        expect(new Set(traders.map((trader) => trader.spawnPosition.join(','))).size).toBe(4)
+        expect(traders.every((trader) => trader.targetHall === hall)).toBe(true)
+    } finally {
+        ai.destroy()
+    }
+})
+
+test('trades stone only above the 100-unit reserve, at 50 stone per gold', () => {
+    const { game, player, hall } = fixture()
+    hall.meatStock = 0
+    hall.vegetableStock = 0
+    hall.stoneStock = 151
+
+    const spawn: Position = [3, 44]
+    const trader = game.spawnActor(TraderActor, player, spawn)!
+    trader.targetHall = hall
+    tickTrader(game, trader)
+
+    expect(trader.carried.stone).toBe(50)
+    expect(hall.stoneStock).toBe(101)
+    expect(hall.goldStock).toBe(1)
 })
 
 test('walks around walls and water on both legs without stepping on blocked tiles', () => {
