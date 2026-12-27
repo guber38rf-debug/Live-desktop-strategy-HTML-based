@@ -7,12 +7,12 @@ import { Game } from '+game/Game'
 import { HumanPlayer } from '+game/player/HumanPlayer'
 import { BuilderProfession } from '+game/professions/BuilderProfession'
 import { FarmerProfession } from '+game/professions/FarmerProfession'
-import { VEGETABLE_GARDEN_CYCLE_MS } from '+game/time'
+import { REAL_MS_PER_GAME_MINUTE, VEGETABLE_GARDEN_HARVEST_WORK_MS } from '+game/time'
 import { ActorType, type Position } from '+game/types'
 import { Tile } from '+game/world/Tile'
 import { World } from '+game/world/World'
 
-import { afterEach, expect, mock, spyOn, test } from 'bun:test'
+import { afterEach, expect, mock, test } from 'bun:test'
 
 import { VegetableGardenActor } from './VegetableGardenActor'
 
@@ -42,29 +42,25 @@ afterEach(() => {
     mock.restore()
 })
 
-test('grows for 40 in-game seconds and harvests 5 to 15 vegetables per cycle', () => {
+test('starts with 50 vegetables and refreshes to exactly 50 at 07:00 each day', () => {
     const player = new HumanPlayer()
     const game = new Game(new World(createTiles()), [player])
     const garden = game.spawnActor(VegetableGardenActor, player, [12, 12])!
-    const random = spyOn(Math, 'random').mockReturnValue(0)
 
-    game.tick(VEGETABLE_GARDEN_CYCLE_MS - 0.001)
-    expect(garden.readyVegetables).toBe(0)
-    expect(garden.getCycleProgress()).toBeLessThan(1)
-
-    game.tick(1)
-    expect(garden.readyVegetables).toBe(5)
-    expect(garden.getStatus()).toBe('ready')
-    expect(garden.harvestVegetables()).toBe(5)
+    expect(garden.readyVegetables).toBe(50)
+    expect(garden.harvestVegetables()).toBe(50)
     expect(garden.readyVegetables).toBe(0)
 
-    random.mockReturnValue(0.999999)
-    game.tick(VEGETABLE_GARDEN_CYCLE_MS)
-    expect(garden.readyVegetables).toBe(15)
+    game.setTimeOfDay(6 * 60 + 59)
+    game.tick(REAL_MS_PER_GAME_MINUTE)
+    expect(garden.readyVegetables).toBe(0)
 
-    random.mockReturnValue(0.499999)
-    game.tick(VEGETABLE_GARDEN_CYCLE_MS)
-    expect(garden.readyVegetables).toBe(25)
+    game.tick(REAL_MS_PER_GAME_MINUTE)
+    expect(garden.readyVegetables).toBe(50)
+
+    garden.harvestVegetables()
+    game.tick(24 * 60 * REAL_MS_PER_GAME_MINUTE)
+    expect(garden.readyVegetables).toBe(50)
 })
 
 test('a farmer harvests the garden and vegetables enter the guildhall only on delivery', () => {
@@ -74,10 +70,11 @@ test('a farmer harvests the garden and vegetables enter the guildhall only on de
     expect(farmer.gardenId).toBe(garden.id)
     expect(garden.getAssignedFarmer()).toBe(worker)
 
-    spyOn(Math, 'random').mockReturnValue(0)
-    game.tick(VEGETABLE_GARDEN_CYCLE_MS)
+    expect(garden.readyVegetables).toBe(50)
+    game.tick(1)
+    game.tick(VEGETABLE_GARDEN_HARVEST_WORK_MS)
 
-    let carriedBeforeDelivery = false
+    let carriedBeforeDelivery = farmer.carriedVegetables === 50
     for (let tick = 0; tick < 400 && hall.vegetableStock === 0; tick++) {
         game.tick(1)
         if (farmer.carriedVegetables > 0) {
@@ -86,11 +83,11 @@ test('a farmer harvests the garden and vegetables enter the guildhall only on de
             expect(garden.readyVegetables).toBe(0)
         }
         expect(hall.vegetableStock + farmer.carriedVegetables + garden.readyVegetables)
-            .toBe(5)
+            .toBe(50)
     }
 
     expect(carriedBeforeDelivery).toBe(true)
-    expect(hall.vegetableStock).toBe(5)
+    expect(hall.vegetableStock).toBe(50)
     expect(farmer.carriedVegetables).toBe(0)
     expect(garden.readyVegetables).toBe(0)
 })
@@ -111,7 +108,7 @@ test('assigns one farmer per garden, replaces a dead farmer and frees one on dem
     expect(second.profession).toBeInstanceOf(FarmerProfession)
     expect((second.profession as FarmerProfession).gardenId).toBe(garden.id)
     expect(garden.getAssignedFarmer()).toBe(second)
-    expect(garden.getStatus()).toBe('growing')
+    expect(garden.getStatus()).toBe('ready')
 
     game.removeActor(garden)
     expect(second.profession).toBeUndefined()

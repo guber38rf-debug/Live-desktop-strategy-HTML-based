@@ -1,7 +1,7 @@
 import type { GuildhallActor } from '+game/actors/buildings/guildhall/GuildhallActor'
 import type { VegetableGardenActor } from '+game/actors/buildings/vegetableGarden/VegetableGardenActor'
 import type { HumanActor } from '+game/actors/units/human/HumanActor'
-import { PICKUP_TICKS } from '+game/const'
+import { VEGETABLE_GARDEN_HARVEST_WORK_MS } from '+game/time'
 import { ActorType, type Path, type Position } from '+game/types'
 import { isSamePosition } from '+helpers/math'
 
@@ -23,7 +23,7 @@ export class FarmerProfession extends Profession {
     public carriedVegetables = 0
 
     private route?: FarmerRoute
-    private pickupTicks?: number
+    private harvestWorkMs = 0
     private retryIn = 0
     private movingByOrder = false
     private workPosition?: Position
@@ -37,7 +37,7 @@ export class FarmerProfession extends Profession {
         this.actor.target = undefined
         this.actor.cancelPath()
         this.route = undefined
-        this.pickupTicks = undefined
+        this.harvestWorkMs = 0
         this.movingByOrder = false
         this.retryIn = 0
         this.workPosition = undefined
@@ -54,14 +54,14 @@ export class FarmerProfession extends Profession {
 
     public onMoveOrder() {
         this.route = undefined
-        this.pickupTicks = undefined
+        this.harvestWorkMs = 0
         this.movingByOrder = true
     }
 
     public reset() {
         super.reset()
         this.route = undefined
-        this.pickupTicks = undefined
+        this.harvestWorkMs = 0
         this.retryIn = 0
     }
 
@@ -89,7 +89,7 @@ export class FarmerProfession extends Profession {
 
         if (this.actor.target) {
             this.route = undefined
-            this.pickupTicks = undefined
+            this.harvestWorkMs = 0
             return
         }
 
@@ -133,19 +133,18 @@ export class FarmerProfession extends Profession {
         }
 
         if (garden.readyVegetables <= 0) {
-            this.pickupTicks = undefined
+            this.harvestWorkMs = 0
             return
         }
 
-        if (this.pickupTicks === undefined) {
-            this.pickupTicks = PICKUP_TICKS
-            this.actor.recordAction('pickup', garden.position)
-            return
-        }
+        if (this.harvestWorkMs === 0) this.actor.recordAction('pickup', garden.position)
+        this.harvestWorkMs = Math.min(
+            VEGETABLE_GARDEN_HARVEST_WORK_MS,
+            this.harvestWorkMs + Math.max(0, this.game.deltaMs),
+        )
+        if (this.harvestWorkMs < VEGETABLE_GARDEN_HARVEST_WORK_MS) return
 
-        if (--this.pickupTicks > 0) return
-
-        this.pickupTicks = undefined
+        this.harvestWorkMs = 0
         const harvested = garden.harvestVegetables()
         this.actor.cancelResourceAction()
         if (harvested <= 0) {
@@ -234,7 +233,7 @@ export class FarmerProfession extends Profession {
 
     private clearGardenTarget() {
         this.route = undefined
-        this.pickupTicks = undefined
+        this.harvestWorkMs = 0
         this.actor.cancelResourceAction()
     }
 
@@ -266,6 +265,7 @@ export class FarmerProfession extends Profession {
             ...super.toJSON(),
             gardenId: this.gardenId,
             carriedVegetables: this.carriedVegetables,
+            harvestWorkMs: this.harvestWorkMs,
             workPosition: this.workPosition,
         }
     }
@@ -273,6 +273,7 @@ export class FarmerProfession extends Profession {
     public fromJSON({
         gardenId,
         carriedVegetables,
+        harvestWorkMs,
         workPosition,
         ...json
     }: FarmerProfessionJSON) {
@@ -281,9 +282,12 @@ export class FarmerProfession extends Profession {
         this.carriedVegetables = Number.isFinite(carriedVegetables)
             ? Math.max(0, Math.floor(carriedVegetables!))
             : 0
+        this.harvestWorkMs = Number.isFinite(harvestWorkMs)
+            ? Math.max(0, Math.min(harvestWorkMs!, VEGETABLE_GARDEN_HARVEST_WORK_MS))
+            : 0
         this.workPosition = workPosition
         this.route = undefined
-        this.pickupTicks = undefined
+        this.harvestWorkMs = 0
         this.retryIn = 0
         this.movingByOrder = false
     }
@@ -292,5 +296,6 @@ export class FarmerProfession extends Profession {
 interface FarmerProfessionJSON extends ProfessionJSON {
     gardenId?: string
     carriedVegetables?: number
+    harvestWorkMs?: number
     workPosition?: Position
 }

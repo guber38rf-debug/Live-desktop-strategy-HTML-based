@@ -2,8 +2,10 @@
 export const REAL_MS_PER_GAME_MINUTE = 2000
 /** Real milliseconds that represent one in-game second. */
 export const REAL_MS_PER_GAME_SECOND = REAL_MS_PER_GAME_MINUTE / 60
-/** A vegetable garden produces one harvest every 40 in-game seconds. */
-export const VEGETABLE_GARDEN_CYCLE_MS = 40 * REAL_MS_PER_GAME_SECOND
+/** Daily vegetable harvest refresh at 07:00 game time. */
+export const VEGETABLE_GARDEN_REFRESH_MINUTE = 7 * 60
+/** One farmer needs five in-game hours to harvest one garden. */
+export const VEGETABLE_GARDEN_HARVEST_WORK_MS = 5 * 60 * REAL_MS_PER_GAME_MINUTE
 /** A resident without a full meal dies after two in-game hours. */
 export const STARVATION_DURATION_MS = 2 * 60 * REAL_MS_PER_GAME_MINUTE
 export const FOOD_PORTION_SIZE = 5

@@ -3,7 +3,7 @@ import { type Actor } from '+game/core/Actor'
 import { BuildingActor, type BuildingActorJSON } from '+game/core/BuildingActor'
 import { FarmerProfession } from '+game/professions/FarmerProfession'
 import { ProfessionType } from '+game/professions/types'
-import { VEGETABLE_GARDEN_CYCLE_MS } from '+game/time'
+import { REAL_MS_PER_GAME_MINUTE, VEGETABLE_GARDEN_REFRESH_MINUTE } from '+game/time'
 import { ActorType, type Position } from '+game/types'
 
 import { vegetableGardenBlueprint } from './VegetableGardenBlueprint'
@@ -14,10 +14,8 @@ export class VegetableGardenActor extends BuildingActor {
     public type = ActorType.VegetableGarden
     public blueprint = vegetableGardenBlueprint
 
-    /** Milliseconds of in-game time accumulated toward the next harvest. */
-    public growthMs = 0
-    /** Harvested vegetables waiting for the assigned farmer. */
-    public readyVegetables = 0
+    /** The current day's crop. A new garden starts with a ready harvest. */
+    public readyVegetables = 50
 
     public readonly workerAssignmentLabel: string = `Assign as ${ProfessionType.Farmer}`
 
@@ -62,13 +60,16 @@ export class VegetableGardenActor extends BuildingActor {
     }
 
     public getStatus(): VegetableGardenStatus {
-        if (this.readyVegetables > 0) return 'ready'
         if (!this.getAssignedFarmer()) return 'waiting'
+        if (this.readyVegetables > 0) return 'ready'
         return 'growing'
     }
 
     public getCycleProgress(): number {
-        return Math.max(0, Math.min(1, this.growthMs / VEGETABLE_GARDEN_CYCLE_MS))
+        if (this.readyVegetables > 0) return 1
+        const minutesSinceRefresh =
+            (this.game.timeOfDay - VEGETABLE_GARDEN_REFRESH_MINUTE + 1440) % 1440
+        return Math.max(0, Math.min(1, minutesSinceRefresh / 1440))
     }
 
     public override tick(): void {
@@ -78,17 +79,14 @@ export class VegetableGardenActor extends BuildingActor {
         const deltaMs = Math.max(0, this.game.deltaMs)
         if (!deltaMs) return
 
-        this.growthMs += deltaMs
-        // Handle large time steps as well as normal ticks.
-        while (this.growthMs >= VEGETABLE_GARDEN_CYCLE_MS) {
-            this.growthMs -= VEGETABLE_GARDEN_CYCLE_MS
-            this.readyVegetables += this.rollHarvest()
+        const previousMinutes = this.game.timeOfDay - deltaMs / REAL_MS_PER_GAME_MINUTE
+        const previousDay = Math.floor((previousMinutes - VEGETABLE_GARDEN_REFRESH_MINUTE) / 1440)
+        const currentDay = Math.floor((this.game.timeOfDay - VEGETABLE_GARDEN_REFRESH_MINUTE) / 1440)
+        if (currentDay > previousDay) {
+            // Replace the previous crop. Never accumulate multiple days of harvest.
+            this.readyVegetables = 50
+            this.game.emitter.emit('gardenChanged', this)
         }
-    }
-
-    private rollHarvest(): number {
-        // 5 to 15 vegetables inclusive.
-        return 5 + Math.floor(Math.random() * 11)
     }
 
     /** Removes and returns the harvested vegetables stored at the plot. */
@@ -116,23 +114,18 @@ export class VegetableGardenActor extends BuildingActor {
     public toJSON(): VegetableGardenJSON {
         return {
             ...super.toJSON(),
-            growthMs: this.growthMs,
             readyVegetables: this.readyVegetables,
         }
     }
 
     public fromJSON(json: VegetableGardenJSON) {
         super.fromJSON(json)
-        this.growthMs = Number.isFinite(json.growthMs)
-            ? Math.max(0, Math.min(json.growthMs!, VEGETABLE_GARDEN_CYCLE_MS))
-            : 0
         this.readyVegetables = Number.isFinite(json.readyVegetables)
             ? Math.max(0, Math.floor(json.readyVegetables!))
-            : 0
+            : 50
     }
 }
 
 interface VegetableGardenJSON extends BuildingActorJSON {
-    growthMs?: number
     readyVegetables?: number
 }
