@@ -173,7 +173,18 @@ export class SettlementAI {
         if (activeSites.length) {
             const builder = builders[0]
             if (builder) {
-                for (const site of activeSites) site.assign(builder)
+                const firstSawmill = activeSites.find(
+                    (site) => site.buildingType === ActorType.WoodCamp,
+                )
+                if (firstSawmill && this.countBuildings(ActorType.WoodCamp) === 0) {
+                    firstSawmill.assign(builder)
+                    const profession = builder.profession
+                    if (profession instanceof BuilderProfession) {
+                        profession.forceSite(firstSawmill)
+                    }
+                } else {
+                    for (const site of activeSites) site.assign(builder)
+                }
             }
             return
         }
@@ -1153,8 +1164,26 @@ export class SettlementAI {
                             rotation,
                             4,
                         )
-                    )
+                    ) {
+                        if (type === ActorType.WoodCamp && this.countBuildings(ActorType.WoodCamp) === 1) {
+                            const site = this.game.actors.find(
+                                (actor): actor is ConstructionSiteActor =>
+                                    actor instanceof ConstructionSiteActor &&
+                                    actor.player === this.owner &&
+                                    actor.buildingType === ActorType.WoodCamp &&
+                                    actor.position[0] === candidate.position[0] &&
+                                    actor.position[1] === candidate.position[1] &&
+                                    !actor.isDead(),
+                            )
+                            const builder = builders[0]
+                            if (site && builder?.profession instanceof BuilderProfession) {
+                                site.assign(builder)
+                                builder.profession.forceSite(site)
+                                console.info('[SettlementAI] First builder forced to construct the initial sawmill.')
+                            }
+                        }
                         return candidate.position
+                    }
                 }
             }
             candidates.length = 0
