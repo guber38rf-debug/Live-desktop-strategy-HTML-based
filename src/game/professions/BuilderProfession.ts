@@ -72,8 +72,9 @@ export class BuilderProfession extends Profession {
     public async tick() {
         super.tick()
 
+        // Explicit movement orders already cancel the job through onMoveOrder().
+        // Keep the construction job while the actor finishes any remaining path.
         if (this.actor.isFindingPath || this.actor.hasPath()) {
-            this.cancelJob()
             if (!this.actor.isFindingPath) this.actor.move()
             return
         }
