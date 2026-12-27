@@ -287,7 +287,6 @@ export class FarmerProfession extends Profession {
             : 0
         this.workPosition = workPosition
         this.route = undefined
-        this.harvestWorkMs = 0
         this.retryIn = 0
         this.movingByOrder = false
     }
