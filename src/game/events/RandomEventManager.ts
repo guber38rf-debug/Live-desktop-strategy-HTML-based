@@ -315,6 +315,7 @@ export class RandomEventManager {
             const gallows = this.game.actors.find(
                 actor => actor instanceof GallowsActor && actor.player === this.player,
             )
+            if (!gallows) this.settlementAI.requestSpecialStructure(ActorType.Gallows)
             if (!thief || thief.isDead()) {
                 state.capturedThiefId = undefined
             } else if (gallows) {
@@ -329,6 +330,7 @@ export class RandomEventManager {
             const pyre = this.game.actors.find(
                 actor => actor instanceof WitchPyreActor && actor.player === this.player,
             )
+            if (!pyre) this.settlementAI.requestSpecialStructure(ActorType.WitchPyre)
             if (!witch || witch.isDead()) {
                 state.capturedWitchId = undefined
             } else if (pyre) {
