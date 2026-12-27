@@ -222,11 +222,11 @@ test('starving clocks and garden growth pause with the game', async () => {
         stop()
 
         const starvation = human.starvationMs
-        const growth = garden.growthMs
+        const growth = garden.readyVegetables
         const time = game.timeOfDay
         await Bun.sleep(config.core.tickTime * 2 + 100)
         expect(human.starvationMs).toBe(starvation)
-        expect(garden.growthMs).toBe(growth)
+        expect(garden.readyVegetables).toBe(growth)
         expect(game.timeOfDay).toBe(time)
         expect(human.isDead()).toBe(false)
     } finally {

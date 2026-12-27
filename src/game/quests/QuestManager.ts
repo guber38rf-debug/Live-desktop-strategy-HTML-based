@@ -7,7 +7,7 @@ import {
 } from '+game/actors/buildings/guildhall/TraderActor'
 import { HumanActor } from '+game/actors/units/human/HumanActor'
 import type { Game } from '+game/Game'
-import { type Player, PlayerType } from '+game/player/types'
+import { type Player } from '+game/player/types'
 import type { Position } from '+game/types'
 import { isSamePosition } from '+helpers/math'
 
@@ -30,7 +30,6 @@ import {
     type QuestTemplate,
 } from './QuestTypes'
 
-const REWARD_GOLD = 500
 const SKELETON_COUNT = 5
 const BASE_SURVIVAL_CHANCE = 0.7
 const BASE_AVOID_RETREAT_CHANCE = 0.65
@@ -44,6 +43,8 @@ type AdventurerPhase =
     | 'gathering'
     | 'departing'
     | 'left'
+    | 'returningToHall'
+    | 'waitingForPayment'
 
 export class QuestManager {
     private destroyed = false
@@ -104,16 +105,18 @@ export class QuestManager {
 
         this.updateAdventurers(realDelta)
 
-        quest.elapsedGameMs = Math.min(
-            quest.durationGameMs,
-            quest.elapsedGameMs + this.game.deltaMs,
-        )
+        if (quest.expeditionStage === 'active' && this.phase === 'left') {
+            quest.elapsedGameMs = Math.min(
+                quest.durationGameMs,
+                quest.elapsedGameMs + this.game.deltaMs,
+            )
 
-        if (quest.elapsedGameMs >= quest.durationGameMs) {
-            this.resolveQuest()
-        } else {
-            this.game.emitter.emit('questChanged')
+            if (quest.elapsedGameMs >= quest.durationGameMs) {
+                this.resolveQuest()
+            }
         }
+
+        this.game.emitter.emit('questChanged')
     }
 
     constructor(private readonly game: Game) {
@@ -154,6 +157,16 @@ export class QuestManager {
         quest.successfulQuests = Number.isFinite(quest.successfulQuests)
             ? Math.max(0, Math.floor(quest.successfulQuests))
             : 0
+
+        const template = QUEST_TEMPLATES.find((item) => item.id === quest.id)
+        if (!Number.isFinite(quest.costGold) || quest.costGold < 0) {
+            quest.costGold = template?.costGold ?? 100
+        }
+
+        if (quest.status === 'in-progress' && !quest.expeditionStage) {
+            quest.expeditionStage = 'arrival'
+        }
+
         this.ensureExpeditionLog(quest)
     }
 
@@ -202,6 +215,7 @@ export class QuestManager {
             result: '',
             heroes: heroes.map((hero) => ({ ...hero })),
             successfulQuests,
+            costGold: template.costGold,
         }
     }
 
@@ -238,6 +252,7 @@ export class QuestManager {
             successfulQuests: Number.isFinite(raw.successfulQuests)
                 ? Math.max(0, Math.floor(raw.successfulQuests!))
                 : 0,
+            costGold: template.costGold,
         }
     }
 
@@ -318,12 +333,42 @@ export class QuestManager {
         quest.result = task.result
         quest.heroes = task.heroes.map((hero) => ({ ...hero }))
         quest.successfulQuests = task.successfulQuests
+        quest.costGold = task.costGold
+        quest.expeditionStage = undefined
+        quest.pendingResult = undefined
+        quest.pendingKilled = undefined
     }
 
     private completeActiveQuest(quest: QuestState) {
         this.syncGroupToAvailableQuests(quest)
         const available = quest.availableQuests ?? []
-        const next = available.shift()
+        let next: QuestTask | undefined
+
+        if (quest.status === 'failed') {
+            const eligible = QUEST_TEMPLATES.filter(
+                (template) =>
+                    template.requiredSettlementLevel <= this.game.settlementLevel &&
+                    template.id !== quest.id,
+            )
+
+            if (eligible.length > 0) {
+                const selected = eligible[Math.floor(Math.random() * eligible.length)]!
+                const queuedIndex = available.findIndex(
+                    (task) => task.id === selected.id,
+                )
+
+                next =
+                    queuedIndex >= 0
+                        ? available.splice(queuedIndex, 1)[0]
+                        : this.createTaskFromTemplate(
+                              selected,
+                              quest.heroes,
+                              quest.successfulQuests,
+                          )
+            }
+        }
+
+        if (!next) next = available.shift()
 
         if (next) {
             this.applyTaskToQuest(quest, next)
@@ -379,6 +424,9 @@ export class QuestManager {
                                       Math.floor(hero!.level),
                                   )
                                 : HERO_STARTING_LEVEL,
+                            class: hero && ['fighter', 'rogue', 'wizard', 'cleric', 'ranger'].includes(hero.class)
+                                ? hero.class
+                                : createHeroGroup()[index]!.class,
                         }
                     },
                 )
@@ -432,11 +480,12 @@ export class QuestManager {
         return `Сектор ${Math.floor(tree.position[0])}:${Math.floor(tree.position[1])}`
     }
 
+    private getQuestGuildhall(): GuildhallActor | undefined {
+        return this.game.actors.find(isGuildhallActor)
+    }
+
     private getAdventurerPlayer(): Player | undefined {
-        return (
-            this.game.players.find((player) => player.type === PlayerType.Nature) ??
-            this.game.players.find((player) => player.type === PlayerType.Human)
-        )
+        return this.getQuestGuildhall()?.player
     }
 
     private collectSpawnPositions(anchor: Position, count: number): Position[] {
@@ -609,7 +658,7 @@ export class QuestManager {
         const quest = this.game.questState
         if (!quest) return false
 
-        const hall = this.game.actors.find(isGuildhallActor)
+        const hall = this.getQuestGuildhall()
         const player = this.getAdventurerPlayer()
         if (!hall || !player) return false
 
@@ -620,7 +669,10 @@ export class QuestManager {
         quest.elapsedGameMs = 0
         quest.skeletonsRemaining = SKELETON_COUNT
         quest.retryCooldownRealMs = 0
-        quest.result = 'Пять героев прибыли к ратуше. Группа готовится к походу.'
+        quest.expeditionStage = 'arrival'
+        quest.pendingResult = undefined
+        quest.pendingKilled = undefined
+        quest.result = 'Пять героев направляются к ратуше.'
         quest.forestSector = this.findForestSector()
 
         this.game.emitter.emit('questChanged')
@@ -628,16 +680,23 @@ export class QuestManager {
     }
 
     private restoreAdventurers() {
-        const hall = this.game.actors.find(isGuildhallActor)
+        const quest = this.game.questState
+        const hall = this.getQuestGuildhall()
         const player = this.getAdventurerPlayer()
-        if (!hall || !player) {
+        if (!quest || !hall || !player) {
             this.phase = 'none'
             return
         }
 
+        const stage = quest.expeditionStage ?? 'arrival'
         const saved = this.game.actors.filter(
             (actor): actor is HumanActor => isHumanActor(actor) && actor.isAdventurer,
         )
+
+        if (stage === 'active' && saved.length === 0) {
+            this.phase = 'left'
+            return
+        }
 
         if (saved.length === HERO_GROUP_SIZE) {
             this.adventurers = saved
@@ -646,30 +705,44 @@ export class QuestManager {
                 hero.name = quest.heroes[index]?.name ?? hero.name
                 hero.adventurerClass = quest.heroes[index]?.class ?? 'fighter'
             }
-            const spawnPositions = this.findEdgeSpawnPositions(
-                hall,
-                HERO_GROUP_SIZE,
-            )
-            if (spawnPositions && this.assignGatherTargets(hall)) {
-                this.spawnPositions.clear()
-                this.adventurers.forEach((hero, index) => {
-                    const position = spawnPositions[index] ?? spawnPositions[0]!
-                    this.spawnPositions.set(hero.id, [position[0], position[1]])
-                })
-                this.departureTargets.clear()
-                this.retryTicks.clear()
-                this.departureDelayRealMs = 0
-                this.phase = 'travelingToHall'
+
+            if (!this.assignGatherTargets(hall)) {
+                this.adventurers = []
+                this.gatherTargets.clear()
+                this.phase = 'none'
                 return
             }
-            this.adventurers = []
-            this.gatherTargets.clear()
-            this.phase = 'none'
+
+            this.spawnPositions.clear()
+            this.departureTargets.clear()
+            this.retryTicks.clear()
+            this.departureDelayRealMs = 0
+
+            if (stage === 'waiting') {
+                this.phase = 'gathering'
+            } else if (stage === 'returning') {
+                this.phase = 'returningToHall'
+            } else if (stage === 'payment') {
+                // Герои должны физически дойти до ратуши до списания золота.
+                this.phase = 'returningToHall'
+            } else {
+                this.phase = 'travelingToHall'
+            }
+            return
+        }
+
+        if (stage === 'active') {
+            this.phase = 'left'
             return
         }
 
         if (!this.spawnEdgeGroup(player, hall)) {
             this.phase = 'none'
+            return
+        }
+
+        if (stage === 'returning' || stage === 'payment') {
+            this.phase = 'returningToHall'
         }
     }
 
@@ -692,6 +765,20 @@ export class QuestManager {
         if (this.phase === 'travelingToHall') {
             this.updateArrivingAtHall()
         } else if (this.phase === 'gathering') {
+            const quest = this.game.questState
+            const player = this.getAdventurerPlayer()
+            if (!quest || !player) return
+
+            if (this.game.getSettlementGold(player) < quest.costGold) {
+                this.departureDelayRealMs = GROUP_DEPARTURE_DELAY_REAL_MS
+                const message = `Герои ждут оплаты задания: требуется ${quest.costGold} золота.`
+                if (quest.result !== message) {
+                    quest.result = message
+                    this.game.emitter.emit('questChanged')
+                }
+                return
+            }
+
             this.departureDelayRealMs = Math.max(
                 0,
                 this.departureDelayRealMs - realDelta,
@@ -699,11 +786,15 @@ export class QuestManager {
             if (this.departureDelayRealMs <= 0) this.beginDeparture()
         } else if (this.phase === 'departing') {
             this.updateDepartedHeroes()
+        } else if (this.phase === 'returningToHall') {
+            this.updateArrivingAtHall()
+        } else if (this.phase === 'waitingForPayment') {
+            this.completeReturnedQuest()
         }
     }
 
     private updateArrivingAtHall() {
-        const hall = this.game.actors.find(isGuildhallActor)
+        const hall = this.getQuestGuildhall()
         if (!hall) return
 
         let allArrived =
@@ -739,9 +830,19 @@ export class QuestManager {
         }
 
         if (allArrived) {
-            this.phase = 'gathering'
-            this.departureDelayRealMs = GROUP_DEPARTURE_DELAY_REAL_MS
             this.retryTicks.clear()
+            if (this.phase === 'returningToHall') {
+                this.completeReturnedQuest()
+            } else {
+                this.phase = 'gathering'
+                const quest = this.game.questState
+                if (quest) {
+                    quest.expeditionStage = 'waiting'
+                    quest.result = `Герои прибыли. Для отправки требуется ${quest.costGold} золота.`
+                    this.game.emitter.emit('questChanged')
+                }
+                this.departureDelayRealMs = GROUP_DEPARTURE_DELAY_REAL_MS
+            }
         }
     }
 
@@ -767,8 +868,7 @@ export class QuestManager {
         this.game.pf.update()
 
         for (const hero of this.adventurers) {
-            const exit =
-                this.spawnPositions.get(hero.id) ?? this.findReachableEdgeExit(hero)
+            const exit = this.findReachableEdgeExit(hero)
             if (!exit) continue
 
             const target: Position = [exit[0], exit[1]]
@@ -800,9 +900,7 @@ export class QuestManager {
 
             let target = this.departureTargets.get(hero.id)
             if (!target) {
-                const exit =
-                    this.spawnPositions.get(hero.id) ??
-                    this.findReachableEdgeExit(hero)
+                const exit = this.findReachableEdgeExit(hero)
                 if (!exit) return true
                 target = [exit[0], exit[1]]
                 this.departureTargets.set(hero.id, target)
@@ -841,6 +939,13 @@ export class QuestManager {
             this.phase = 'left'
             this.departureTargets.clear()
             this.retryTicks.clear()
+            const quest = this.game.questState
+            if (quest) {
+                quest.expeditionStage = 'active'
+                quest.elapsedGameMs = 0
+                quest.result = 'Все пять героев покинули поселение. Задание началось.'
+                this.game.emitter.emit('questChanged')
+            }
         }
     }
 
@@ -867,7 +972,7 @@ export class QuestManager {
 
     private resolveQuest() {
         const quest = this.game.questState
-        if (!quest) return
+        if (!quest || quest.expeditionStage !== 'active') return
 
         this.ensureQuestGroup(quest)
         this.removeAdventurers()
@@ -881,57 +986,107 @@ export class QuestManager {
 
         if (roll < 1 - survivalChance) {
             quest.status = 'group-dead'
+            quest.expeditionStage = undefined
+            quest.pendingResult = undefined
+            quest.pendingKilled = undefined
             quest.retryCooldownRealMs = HERO_GROUP_RETRY_REAL_MS
             this.recordExpedition(quest, 'group-dead', 0)
             quest.heroes = createHeroGroup()
             quest.successfulQuests = 0
             this.syncGroupToAvailableQuests(quest)
             quest.result =
-                'Группа героев погибла. Новая группа прибудет через 120 секунд.'
+                'Группа героев погибла. Оплата не списана. Новая группа прибудет через 120 секунд.'
             this.game.emitter.emit('questChanged')
             return
         }
 
         if (roll < 1 - avoidRetreatChance) {
-            quest.status = 'retreated'
-            quest.result = 'Группа отступила. Награда не выплачена.'
-            this.recordExpedition(quest, 'retreated', 0)
-            this.completeActiveQuest(quest)
+            quest.pendingResult = 'retreated'
+            quest.pendingKilled = 0
+            quest.result = 'Группа отступила и возвращается в поселение.'
+        } else {
+            const killChance = applyLevelBonus(BASE_SKELETON_KILL_CHANCE, quest.heroes)
+            let killed = 0
+            for (let i = 0; i < SKELETON_COUNT; i++) {
+                if (Math.random() < killChance) killed++
+            }
+
+            quest.pendingKilled = killed
+            quest.pendingResult =
+                killed === SKELETON_COUNT ? 'completed' : 'failed'
+            quest.skeletonsRemaining = SKELETON_COUNT - killed
+            quest.result =
+                `Группа возвращается в поселение. Уничтожено скелетов: ${killed} из ${SKELETON_COUNT}.`
+        }
+
+        quest.expeditionStage = 'returning'
+        quest.elapsedGameMs = quest.durationGameMs
+
+        const hall = this.getQuestGuildhall()
+        const player = this.getAdventurerPlayer()
+        if (!hall || !player || !this.spawnEdgeGroup(player, hall)) {
+            this.phase = 'none'
+            quest.result = 'Герои завершили поход. Ожидается возможность вернуться в поселение.'
+        } else {
+            this.phase = 'returningToHall'
+        }
+
+        this.game.emitter.emit('questChanged')
+    }
+
+    private completeReturnedQuest() {
+        const quest = this.game.questState
+        if (!quest || !quest.pendingResult) return
+
+        const player = this.getAdventurerPlayer()
+        if (!player) return
+
+        const requiredGold = Math.max(0, Math.floor(quest.costGold))
+        if (this.game.getSettlementGold(player) < requiredGold) {
+            this.phase = 'waitingForPayment'
+            quest.expeditionStage = 'payment'
+            quest.result =
+                `Герои вернулись. Для оплаты задания требуется ${requiredGold} золота. Герои ждут у ратуши.`
+            this.game.emitter.emit('questChanged')
             return
         }
 
-        const killChance = applyLevelBonus(BASE_SKELETON_KILL_CHANCE, quest.heroes)
-        let killed = 0
-        for (let i = 0; i < SKELETON_COUNT; i++) {
-            if (Math.random() < killChance) killed++
+        const paidGold = this.game.withdrawSettlementGold(player, requiredGold)
+        if (paidGold < requiredGold) {
+            this.phase = 'waitingForPayment'
+            quest.expeditionStage = 'payment'
+            quest.result =
+                `Герои вернулись. Не хватает золота для оплаты задания: ${requiredGold}.`
+            this.game.emitter.emit('questChanged')
+            return
         }
 
-        quest.skeletonsRemaining = SKELETON_COUNT - killed
+        const result = quest.pendingResult
+        const killed = quest.pendingKilled ?? 0
 
-        if (killed === SKELETON_COUNT) {
-            quest.status = 'completed'
+        if (result === 'completed') {
             quest.heroes = quest.heroes.map((hero) => ({
                 ...hero,
                 level: hero.level + 1,
             }))
             quest.successfulQuests += 1
-            const hall = this.game.actors.find(isGuildhallActor)
-            let rewardGold = 0
-            if (hall && hall.goldStock >= REWARD_GOLD) {
-                hall.withdrawGold(REWARD_GOLD)
-                rewardGold = REWARD_GOLD
-                quest.result = 'Задание выполнено. Герои забрали 500 золотых.'
-            } else {
-                quest.result =
-                    'Задание выполнено, но в ратуше недостаточно золота для награды.'
-            }
-            this.recordExpedition(quest, 'completed', rewardGold)
+            quest.status = 'completed'
+            quest.result =
+                `Задание выполнено. Герои вернулись и получили оплату ${paidGold} золота.`
+        } else if (result === 'retreated') {
+            quest.status = 'retreated'
+            quest.result =
+                `Группа отступила и вернулась. Списано ${paidGold} золота за задание.`
         } else {
             quest.status = 'failed'
-            quest.result = `Задание провалено. Уничтожено скелетов: ${killed} из ${SKELETON_COUNT}.`
-            this.recordExpedition(quest, 'failed', 0)
+            quest.result =
+                `Задание провалено. Уничтожено скелетов: ${killed} из ${SKELETON_COUNT}. Списано ${paidGold} золота.`
         }
 
+        this.recordExpedition(quest, result, paidGold)
+        quest.expeditionStage = undefined
+        quest.pendingResult = undefined
+        quest.pendingKilled = undefined
         this.completeActiveQuest(quest)
     }
 }

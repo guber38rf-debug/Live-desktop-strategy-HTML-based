@@ -1,4 +1,8 @@
-declare module '*.glb' {\n    const value: string\n    export default value\n}\ndeclare module '*.gltf' {
+declare module '*.glb' {
+    const value: string
+    export default value
+}
+declare module '*.gltf' {
     const value: string
     export default value
 }

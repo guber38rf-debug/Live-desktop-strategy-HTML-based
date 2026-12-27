@@ -37,6 +37,10 @@ export interface QuestTask {
     result: string
     heroes: QuestHero[]
     successfulQuests: number
+    costGold: number
+    expeditionStage?: 'arrival' | 'waiting' | 'active' | 'returning' | 'payment'
+    pendingResult?: QuestExpeditionResult
+    pendingKilled?: number
 }
 
 export interface QuestState extends QuestTask {
@@ -49,6 +53,7 @@ export interface QuestTemplate {
     title: string
     objective: string
     requiredSettlementLevel: number
+    costGold: number
 }
 
 export const QUEST_TEMPLATES: readonly QuestTemplate[] = [
@@ -57,48 +62,56 @@ export const QUEST_TEMPLATES: readonly QuestTemplate[] = [
         title: 'Очистить лес от нежити',
         objective: 'Найти и уничтожить пять скелетов',
         requiredSettlementLevel: 1,
+        costGold: 100,
     },
     {
         id: 'forest-undead-002',
         title: 'Зачистить восточную опушку',
         objective: 'Найти и уничтожить пять скелетов',
         requiredSettlementLevel: 1,
+        costGold: 125,
     },
     {
         id: 'forest-undead-003',
         title: 'Проверить лесную тропу',
         objective: 'Найти и уничтожить пять скелетов',
         requiredSettlementLevel: 1,
+        costGold: 150,
     },
     {
         id: 'forest-undead-004',
         title: 'Разведать глухую чащу',
         objective: 'Найти и уничтожить пять скелетов',
         requiredSettlementLevel: 1,
+        costGold: 175,
     },
     {
         id: 'forest-undead-005',
         title: 'Очистить древний тракт',
         objective: 'Найти и уничтожить пять скелетов',
         requiredSettlementLevel: 2,
+        costGold: 250,
     },
     {
         id: 'forest-undead-006',
         title: 'Выбить нежить из оврага',
         objective: 'Найти и уничтожить пять скелетов',
         requiredSettlementLevel: 2,
+        costGold: 300,
     },
     {
         id: 'forest-undead-007',
         title: 'Очистить северный бор',
         objective: 'Найти и уничтожить пять скелетов',
         requiredSettlementLevel: 3,
+        costGold: 400,
     },
     {
         id: 'forest-undead-008',
         title: 'Уничтожить логово нежити',
         objective: 'Найти и уничтожить пять скелетов',
         requiredSettlementLevel: 4,
+        costGold: 600,
     },
 ]
 

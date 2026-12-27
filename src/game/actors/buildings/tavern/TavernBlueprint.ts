@@ -1,10 +1,12 @@
 import { BuildingModel } from '+game/renderer/lib/BuildingModel'
+import { loadGLTF } from '+helpers/three'
+import { Box3, Vector3 } from 'three'
+import tavernUrl from './models/tavern.glb?url'
 import { type ActorBlueprint, type Position } from '+game/types'
 import { applyTileGrid, type TileCodeGrid } from '+game/world/tileCodes'
 import { InsideTile, WallTile, WaterTile } from '+game/world/Tile'
 import { addPosition, rotatePositionOnGrind } from '+helpers/math'
 
-import { createTavernModel } from './createTavernModel'
 
 const grid: TileCodeGrid = [
     [' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' '],
@@ -35,7 +37,21 @@ export class TavernBlueprint implements ActorBlueprint {
     public readonly grid = grid
 
     public readonly buildingModel = new BuildingModel(
-        Promise.resolve(createTavernModel()),
+        loadGLTF(tavernUrl).then((root) => {
+            const bounds = new Box3().setFromObject(root)
+            const size = bounds.getSize(new Vector3())
+            const center = bounds.getCenter(new Vector3())
+            const scale = 10 / Math.max(size.x, size.z)
+
+            root.scale.setScalar(scale)
+            root.position.set(
+                -center.x * scale,
+                -bounds.min.y * scale,
+                -center.z * scale,
+            )
+            root.updateMatrixWorld(true)
+            return root
+        }),
     )
 
     public getPlaceholder(seed?: number) {

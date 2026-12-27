@@ -246,10 +246,10 @@ export class HumanRenderer extends WalkableActorRenderer<HumanActor> {
                 const aimSpear = mixer.clipAction(spearAimClip).setLoop(LoopOnce, 1)
                 aimSpear.clampWhenFinished = true
                 const swordClip = actor.isAdventurer && actor.adventurerClass
-                    ? AnimationClip.findByName(
-                          gltf.animations,
-                          adventurerAttackNames[actor.adventurerClass],
-                      ) ?? AnimationClip.findByName(gltf.animations, 'Punch')
+                    ? adventurerAttackNames[actor.adventurerClass]
+                          .map((name) => AnimationClip.findByName(gltf.animations, name))
+                          .find((clip): clip is AnimationClip => !!clip) ??
+                      AnimationClip.findByName(gltf.animations, 'Punch')
                     : AnimationClip.findByName(gltf.animations, 'swordAttack')
                 const swordAttack = swordClip
                     ? mixer.clipAction(swordClip).setLoop(LoopOnce, 1)
