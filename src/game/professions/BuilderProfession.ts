@@ -3,7 +3,8 @@ import { hasWoodStorage, isHumanActor } from '+game/actors/helpers'
 import type { ItemId } from '+game/actors/units/human/equipment'
 import { PICKUP_TICKS } from '+game/const'
 import type { WoodStorageBuilding } from '+game/core/WoodStorageBuilding'
-import { ActorType, type Path, type Position } from '+game/types'
+import type { RouteGoal } from '+game/core/Pathfinding'
+import { ActorType, type Path, type PathStep, type Position } from '+game/types'
 
 import { shuffle } from 'lodash'
 
@@ -85,10 +86,6 @@ export class BuilderProfession extends Profession {
         }
 
         if (this.job && !this.isCurrent(this.job)) this.cancelJob()
-        if (this.actor.surface) {
-            this.cancelJob()
-            return
-        }
         const job = (this.job ??= this.planJob())
         if (!job) {
             if (this.queue.length || this.carriedWood) this.retryIn = retryTicks
@@ -130,6 +127,46 @@ export class BuilderProfession extends Profession {
         this.cancelJob()
     }
 
+    private findRoute<T>(goals: RouteGoal<T>[], inOrder = true) {
+        if (!this.actor.surface) {
+            return this.game.pf.findRoute(this.actor.position, goals, inOrder)
+        }
+
+        // Builders can start on the Guildhall stairs or another raised surface.
+        // Walk across connected surfaces to a ground exit before routing to work.
+        const queue: { step: PathStep; path: Path }[] = [
+            { step: this.actor.standingPosition, path: [] },
+        ]
+        const visited = new Set<string>([this.actor.surface])
+        let best:
+            | { target: T; path: Path }
+            | undefined
+
+        for (let index = 0; index < queue.length; index++) {
+            const current = queue[index]!
+            for (const next of this.game.pf.surfaces.neighbors(current.step)) {
+                if (!this.game.pf.canMove(current.step, next)) continue
+                const path = [...current.path, next]
+                if (!next.surface) {
+                    const route = this.game.pf.findRoute(
+                        [next.x, next.y],
+                        goals,
+                        inOrder,
+                    )
+                    if (route && (!best || path.length + route.path.length < best.path.length)) {
+                        best = { target: route.target, path: [...path, ...route.path] }
+                    }
+                    continue
+                }
+
+                if (visited.has(next.surface)) continue
+                visited.add(next.surface)
+                queue.push({ step: next, path })
+            }
+        }
+        return best
+    }
+
     private planJob(): Job | undefined {
         const sites = this.queue
             .map((id) => this.game.getActorById(id))
@@ -153,8 +190,8 @@ export class BuilderProfession extends Profession {
                 occupied.add(profession.job.work.position.join(','))
             }
         }
-        const siteRoute = this.game.pf.findRoute(
-            this.actor.position,
+        const siteRoute = this.findRoute(
+            
             candidates.flatMap((site) => {
                 const spots = shuffle(this.game.getConstructionWorkSpots(site))
                 // Prefer unoccupied spots while still allowing work at a narrow site.
@@ -179,8 +216,8 @@ export class BuilderProfession extends Profession {
                     !camp.isDead() &&
                     (siteRoute ? camp.woodStock > 0 : camp.getFreeWoodStorage() > 0),
             )
-        const campRoute = this.game.pf.findRoute(
-            this.actor.position,
+        const campRoute = this.findRoute(
+            
             camps.map((camp) => ({
                 target: camp,
                 positions: camp.getDeliveryPositions(),
