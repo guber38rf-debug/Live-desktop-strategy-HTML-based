@@ -1,11 +1,14 @@
 import {
     BoxGeometry,
+    CatmullRomCurve3,
     ConeGeometry,
     CylinderGeometry,
     Group,
     Mesh,
     MeshStandardMaterial,
     SphereGeometry,
+    TubeGeometry,
+    Vector3,
     type Object3D,
 } from 'three'
 
@@ -80,17 +83,24 @@ function createMace() {
 
 function createBow() {
     const bow = new Group()
-    const arc = new Mesh(new TorusLikeBowGeometry(), materials.wood)
+    const curve = new CatmullRomCurve3([
+        new Vector3(0, -48, 0),
+        new Vector3(13, -27, 0),
+        new Vector3(17, 0, 0),
+        new Vector3(13, 27, 0),
+        new Vector3(0, 48, 0),
+    ])
+    const arc = new Mesh(new TubeGeometry(curve, 24, 2.5, 7, false), materials.wood)
+    arc.castShadow = true
     bow.add(arc)
+    const stringCurve = new CatmullRomCurve3([
+        new Vector3(0, -48, 0),
+        new Vector3(-1, 0, 0),
+        new Vector3(0, 48, 0),
+    ])
+    const string = new Mesh(new TubeGeometry(stringCurve, 8, 0.55, 5, false), materials.ivory)
+    bow.add(string)
     return bow
-}
-
-// A curved bow built from a thin, tapered three-point shape.
-class TorusLikeBowGeometry extends BoxGeometry {
-    constructor() {
-        super(5, 92, 5)
-        this.translate(0, 42, 0)
-    }
 }
 
 export function attachAdventurerClassVisuals(root: Object3D, heroClass: AdventurerClass) {
