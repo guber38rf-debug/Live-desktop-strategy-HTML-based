@@ -147,12 +147,10 @@ export class SettlementAI {
 
         this.assignWorkers(humans, guildhall)
 
-        const activeSites = this.game.actors.filter(
-            (actor) =>
-                actor instanceof ConstructionSiteActor && actor.player === this.owner,
-        )
-        if (activeSites.length) return
-
+        // Construction sites are already tracked in each builder's queue.
+        // Do not freeze the whole settlement while one site is unfinished:
+        // the AI can enqueue the next required building and builders will
+        // choose reachable sites from their shared queues.
         this.currentLevel = Math.max(
             this.currentLevel,
             this.game.settlementLevel,
