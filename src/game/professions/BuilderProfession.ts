@@ -153,8 +153,14 @@ export class BuilderProfession extends Profession {
                         goals,
                         inOrder,
                     )
-                    if (route && (!best || path.length + route.path.length < best.path.length)) {
-                        best = { target: route.target, path: [...path, ...route.path] }
+                    if (
+                        route &&
+                        (!best || path.length + route.path.length < best.path.length)
+                    ) {
+                        best = {
+                            target: route.target,
+                            path: [...path, ...route.path],
+                        }
                     }
                     continue
                 }
@@ -191,7 +197,6 @@ export class BuilderProfession extends Profession {
             }
         }
         const siteRoute = this.findRoute(
-            
             candidates.flatMap((site) => {
                 const spots = shuffle(this.game.getConstructionWorkSpots(site))
                 // Prefer unoccupied spots while still allowing work at a narrow site.
@@ -217,7 +222,6 @@ export class BuilderProfession extends Profession {
                     (siteRoute ? camp.woodStock > 0 : camp.getFreeWoodStorage() > 0),
             )
         const campRoute = this.findRoute(
-            
             camps.map((camp) => ({
                 target: camp,
                 positions: camp.getDeliveryPositions(),
