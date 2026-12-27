@@ -10,6 +10,8 @@ export const FOOD_PORTION_SIZE = 5
 
 /** Real milliseconds that represent one in-game day. */
 export const REAL_MS_PER_GAME_DAY = 24 * 60 * REAL_MS_PER_GAME_MINUTE
+/** One miner extracts a 20-stone load every 40 in-game minutes. */
+export const STONE_MINING_CYCLE_MS = 40 * REAL_MS_PER_GAME_MINUTE
 
 /** Individual morale lost by every resident at the start of a new day. */
 export const MORALE_DECAY_PER_DAY = 10

@@ -1,6 +1,7 @@
 import type { StoneMineActor } from '+game/actors/buildings/stoneMine/StoneMineActor'
+import type { GuildhallActor } from '+game/actors/buildings/guildhall/GuildhallActor'
 import type { HumanActor } from '+game/actors/units/human/HumanActor'
-import { PICKUP_TICKS } from '+game/const'
+import { STONE_MINING_CYCLE_MS } from '+game/time'
 import { ActorType, type Path, type Position } from '+game/types'
 import { isSamePosition } from '+helpers/math'
 
@@ -8,7 +9,7 @@ import { Profession, type ProfessionJSON } from './Profession'
 import { ProfessionType } from './types'
 
 const retryTicks = 8
-const stonePerAction = 5
+const stonePerAction = 20
 
 type MiningRoute = {
     targetId: string
@@ -20,9 +21,10 @@ type MiningRoute = {
 export class MinerProfession extends Profession {
     public type = ProfessionType.Miner
     public mineId?: string
+    public carriedStone = 0
 
     private route?: MiningRoute
-    private miningTicks?: number
+    private miningElapsedMs = 0
     private retryIn = 0
     private movingByOrder = false
     private workPosition?: Position
@@ -35,29 +37,33 @@ export class MinerProfession extends Profession {
         this.mineId = mine.id
         this.actor.target = undefined
         this.actor.cancelPath()
-        this.clearMiningTarget()
+        this.route = undefined
         this.movingByOrder = false
         this.retryIn = 0
+        this.miningElapsedMs = 0
     }
 
     public clearMine() {
         this.mineId = undefined
         this.actor.target = undefined
         this.actor.cancelPath()
-        this.clearMiningTarget()
+        this.route = undefined
         this.movingByOrder = false
         this.retryIn = 0
+        this.miningElapsedMs = 0
     }
 
     public onMoveOrder() {
-        this.clearMiningTarget()
+        this.route = undefined
         this.movingByOrder = true
     }
 
     public reset() {
         super.reset()
-        this.clearMiningTarget()
+        this.route = undefined
         this.retryIn = 0
+        this.miningElapsedMs = 0
+        this.movingByOrder = false
     }
 
     public getMine(): StoneMineActor | undefined {
@@ -65,6 +71,27 @@ export class MinerProfession extends Profession {
         const actor = this.game.getActorById(this.mineId)
         if (actor?.type !== ActorType.StoneMine || actor.isDead()) return
         return actor as StoneMineActor
+    }
+
+    private getGuildhall(): GuildhallActor | undefined {
+        return this.game.actors
+            .filter(
+                (actor): actor is GuildhallActor =>
+                    actor.type === ActorType.Guildhall &&
+                    actor.player === this.actor.player &&
+                    !actor.isDead(),
+            )
+            .sort(
+                (a, b) =>
+                    Math.hypot(
+                        a.position[0] - this.actor.position[0],
+                        a.position[1] - this.actor.position[1],
+                    ) -
+                    Math.hypot(
+                        b.position[0] - this.actor.position[0],
+                        b.position[1] - this.actor.position[1],
+                    ),
+            )[0]
     }
 
     public async tick() {
@@ -81,26 +108,24 @@ export class MinerProfession extends Profession {
             this.workPosition = [...this.actor.position]
             this.route = undefined
         }
-
         if (this.actor.target) {
             this.route = undefined
-            this.miningTicks = undefined
             return
         }
-
         if (this.retryIn > 0) {
             this.retryIn--
             return
         }
 
+        if (this.carriedStone > 0) {
+            this.deliverStone()
+            return
+        }
+
         const mine = this.getMine()
-        if (
-            !mine ||
-            mine.getFreeStoneStorage() <= 0 ||
-            mine.getDepositStock() <= 0
-        ) {
-            this.clearMiningTarget()
-            this.retryIn = retryTicks
+        if (!mine) return
+        if (mine.stoneStock <= 0) {
+            this.miningElapsedMs = 0
             return
         }
 
@@ -113,41 +138,79 @@ export class MinerProfession extends Profession {
                     false,
                 )
                 if (!route) {
-                    this.clearMiningTarget()
+                    this.route = undefined
                     this.retryIn = retryTicks
                     return
                 }
                 this.setRoute(mine.id, destination, route.path)
             }
             if (!this.moveAlongRoute()) {
-                this.clearMiningTarget()
+                this.route = undefined
                 this.retryIn = retryTicks
             }
             return
         }
 
-        if (this.miningTicks === undefined) {
-            this.miningTicks = PICKUP_TICKS
-            this.actor.recordAction('pickup', mine.position)
-            return
-        }
+        this.route = undefined
+        this.miningElapsedMs += Math.max(0, this.game.deltaMs)
+        if (this.miningElapsedMs < STONE_MINING_CYCLE_MS) return
 
-        if (--this.miningTicks > 0) return
-
-        this.miningTicks = undefined
-        const mined = mine.mineStone(stonePerAction)
+        this.miningElapsedMs = 0
+        this.carriedStone = mine.mineStone(stonePerAction)
         this.actor.cancelResourceAction()
-        if (mined <= 0) {
+        if (this.carriedStone <= 0) this.retryIn = retryTicks
+    }
+
+    private deliverStone() {
+        const guildhall = this.getGuildhall()
+        if (!guildhall) {
             this.retryIn = retryTicks
             return
         }
-        this.route = undefined
-    }
+        const positions = guildhall.getDeliveryPositions()
+        if (!positions.length) {
+            this.retryIn = retryTicks
+            return
+        }
 
-    private clearMiningTarget() {
-        this.route = undefined
-        this.miningTicks = undefined
-        this.actor.cancelResourceAction()
+        if (
+            this.route &&
+            this.route.targetId === guildhall.id &&
+            this.route.revision === this.game.world.tileRevision
+        ) {
+            if (isSamePosition(this.actor.position, this.route.destination)) {
+                this.route = undefined
+                this.carriedStone -= guildhall.collectStone(this.carriedStone)
+                if (this.carriedStone > 0) this.retryIn = retryTicks
+                return
+            }
+            if (this.moveAlongRoute()) return
+            this.route = undefined
+        }
+
+        const found = this.game.pf.findRoute(
+            this.actor.position,
+            positions.map((destination) => ({ target: guildhall, positions: [destination] })),
+            false,
+        )
+        if (!found) {
+            this.retryIn = retryTicks
+            return
+        }
+        const destination = found.path.length
+            ? ([found.path.at(-1)!.x, found.path.at(-1)!.y] as Position)
+            : ([...this.actor.position] as Position)
+        this.setRoute(guildhall.id, destination, found.path)
+        if (isSamePosition(this.actor.position, destination)) {
+            this.route = undefined
+            this.carriedStone -= guildhall.collectStone(this.carriedStone)
+            if (this.carriedStone > 0) this.retryIn = retryTicks
+            return
+        }
+        if (!this.moveAlongRoute()) {
+            this.route = undefined
+            this.retryIn = retryTicks
+        }
     }
 
     private setRoute(targetId: string, destination: Position, path: Path) {
@@ -178,21 +241,38 @@ export class MinerProfession extends Profession {
             ...super.toJSON(),
             mineId: this.mineId,
             workPosition: this.workPosition,
+            carriedStone: this.carriedStone,
+            miningElapsedMs: this.miningElapsedMs,
+            movingByOrder: this.movingByOrder || undefined,
         }
     }
 
-    public fromJSON({ mineId, workPosition, ...json }: MinerProfessionJSON) {
+    public fromJSON({
+        mineId,
+        workPosition,
+        carriedStone,
+        miningElapsedMs,
+        movingByOrder = false,
+        ...json
+    }: MinerProfessionJSON) {
         super.fromJSON(json)
         this.mineId = mineId
         this.workPosition = workPosition
+        this.carriedStone = Math.max(0, Math.floor(carriedStone ?? 0))
+        this.miningElapsedMs = Math.max(
+            0,
+            Math.min(STONE_MINING_CYCLE_MS, miningElapsedMs ?? 0),
+        )
         this.route = undefined
-        this.miningTicks = undefined
         this.retryIn = 0
-        this.movingByOrder = false
+        this.movingByOrder = movingByOrder
     }
 }
 
 interface MinerProfessionJSON extends ProfessionJSON {
     mineId?: string
     workPosition?: Position
+    carriedStone?: number
+    miningElapsedMs?: number
+    movingByOrder?: boolean
 }

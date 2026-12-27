@@ -2,12 +2,12 @@ import { type Actor } from '+game/core/Actor'
 import { BuildingActor, type BuildingActorJSON } from '+game/core/BuildingActor'
 import { MinerProfession } from '+game/professions/MinerProfession'
 import { ProfessionType } from '+game/professions/types'
+import { REAL_MS_PER_GAME_DAY } from '+game/time'
 import { ActorType, type Position } from '+game/types'
 
 import type { HumanActor } from '+game/actors/units/human/HumanActor'
 
 import { stoneMineBlueprint } from './StoneMineBlueprint'
-import { extractNearbyStone, getNearbyStoneStock } from './stoneDeposit'
 
 export type StoneMineStatus = 'working' | 'waiting' | 'depleted'
 
@@ -16,7 +16,9 @@ export class StoneMineActor extends BuildingActor {
     public blueprint = stoneMineBlueprint
 
     public readonly stoneCapacity = 500
-    public stoneStock = 0
+    /** Stone remaining in this mine. It is restored once per in-game day. */
+    public stoneStock = this.stoneCapacity
+    private restockElapsedMs = 0
 
     public readonly workerAssignmentLabel: string = `Assign as ${ProfessionType.Miner}`
 
@@ -44,6 +46,18 @@ export class StoneMineActor extends BuildingActor {
         return !existing || existing === actor
     }
 
+    public override tick() {
+        super.tick()
+        if (this.game.deltaMs <= 0) return
+        this.restockElapsedMs += this.game.deltaMs
+        while (this.restockElapsedMs >= REAL_MS_PER_GAME_DAY) {
+            this.restockElapsedMs -= REAL_MS_PER_GAME_DAY
+            if (this.stoneStock === this.stoneCapacity) continue
+            this.stoneStock = this.stoneCapacity
+            this.game.emitter.emit('stoneStockChanged', this)
+        }
+    }
+
     public getWorkPosition(): Position {
         return this.blueprint.getWorkPosition(this.position, this.rotation)
     }
@@ -61,64 +75,30 @@ export class StoneMineActor extends BuildingActor {
     }
 
     public getDepositStock() {
-        return getNearbyStoneStock(
-            this.game,
-            this.blueprint.getFootprint(this.position, this.rotation),
-        )
+        return this.stoneStock
     }
 
     public getStatus(): StoneMineStatus {
-        if (this.getDepositStock() <= 0) return 'depleted'
+        if (this.stoneStock <= 0) return 'depleted'
         if (!this.getAssignedMiner()) return 'waiting'
         return 'working'
     }
 
-    public getFreeStoneStorage() {
-        return this.stoneCapacity - this.stoneStock
-    }
-
-    public collectStone(amount: number): number {
+    public mineStone(amount: number): number {
         if (!Number.isFinite(amount) || amount <= 0) return 0
-        const accepted = Math.min(
-            Math.floor(amount),
-            Math.max(0, this.getFreeStoneStorage()),
-        )
-        if (accepted <= 0) return 0
-
-        this.stoneStock += accepted
-        this.game.emitter.emit('stoneStockChanged', this)
-        return accepted
-    }
-
-    public withdrawStone(amount: number): number {
-        if (!Number.isFinite(amount) || amount <= 0) return 0
-        const withdrawn = Math.min(
+        const mined = Math.min(
             Math.max(0, Math.floor(this.stoneStock)),
             Math.floor(amount),
         )
-        if (withdrawn <= 0) return 0
-
-        this.stoneStock -= withdrawn
+        if (mined <= 0) return 0
+        this.stoneStock -= mined
         this.game.emitter.emit('stoneStockChanged', this)
-        return withdrawn
+        return mined
     }
 
-    public mineStone(amount: number): number {
-        if (!Number.isFinite(amount) || amount <= 0) return 0
-        const freeStorage = Math.max(0, this.getFreeStoneStorage())
-        const requested = Math.min(Math.floor(amount), freeStorage)
-        if (requested <= 0) return 0
-
-        const extracted = extractNearbyStone(
-            this.game,
-            this.blueprint.getFootprint(this.position, this.rotation),
-            requested,
-        )
-        if (extracted <= 0) return 0
-
-        this.stoneStock += extracted
-        this.game.emitter.emit('stoneStockChanged', this)
-        return extracted
+    /** Compatibility alias for callers that withdraw from the mine reserve. */
+    public withdrawStone(amount: number): number {
+        return this.mineStone(amount)
     }
 
     public releaseWorkers() {
@@ -138,6 +118,7 @@ export class StoneMineActor extends BuildingActor {
         return {
             ...super.toJSON(),
             stoneStock: this.stoneStock,
+            restockElapsedMs: this.restockElapsedMs,
         }
     }
 
@@ -148,8 +129,17 @@ export class StoneMineActor extends BuildingActor {
             Math.min(
                 Number.isFinite(json.stoneStock)
                     ? Math.floor(json.stoneStock!)
-                    : 0,
+                    : this.stoneCapacity,
                 this.stoneCapacity,
+            ),
+        )
+        this.restockElapsedMs = Math.max(
+            0,
+            Math.min(
+                REAL_MS_PER_GAME_DAY,
+                Number.isFinite(json.restockElapsedMs)
+                    ? json.restockElapsedMs!
+                    : 0,
             ),
         )
     }
@@ -157,4 +147,5 @@ export class StoneMineActor extends BuildingActor {
 
 interface StoneMineJSON extends BuildingActorJSON {
     stoneStock?: number
+    restockElapsedMs?: number
 }

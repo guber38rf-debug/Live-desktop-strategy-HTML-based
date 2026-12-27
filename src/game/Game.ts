@@ -105,7 +105,7 @@ export class Game {
         woodStockChanged: WoodStorageBuilding
         meatStockChanged: HunterHutActor | GuildhallActor
         fishStockChanged: FishingHutActor
-        stoneStockChanged: StoneMineActor
+        stoneStockChanged: StoneMineActor | GuildhallActor
         vegetableStockChanged: GuildhallActor
         goldStockChanged: GuildhallActor
         moraleChanged: HumanActor

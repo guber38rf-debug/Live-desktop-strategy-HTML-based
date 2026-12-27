@@ -4,51 +4,43 @@ import { GuildhallActor } from '+game/actors/buildings/guildhall/GuildhallActor'
 import { HumanActor } from '+game/actors/units/human/HumanActor'
 import { SettlementAI } from '+game/ai/SettlementAI'
 import { Game } from '+game/Game'
+import { REAL_MS_PER_GAME_DAY } from '+game/time'
 import { HumanPlayer } from '+game/player/HumanPlayer'
 import { BuilderProfession } from '+game/professions/BuilderProfession'
 import { MinerProfession } from '+game/professions/MinerProfession'
 import { ProfessionType } from '+game/professions/types'
-import { ActorType, type Position } from '+game/types'
-import { RockTile, Tile, WaterTile } from '+game/world/Tile'
+import { ActorType } from '+game/types'
+import { Tile, WaterTile } from '+game/world/Tile'
 import { World } from '+game/world/World'
 
 import { expect, test } from 'bun:test'
 
 import { StoneMineActor } from './StoneMineActor'
 
-function createTiles(width = 44, height = 44) {
+function createTiles(width = 64, height = 64) {
     return Array.from({ length: height }, () =>
         Array.from({ length: width }, () => new Tile()),
     )
 }
 
-function putRock(tiles: Tile[][], [x, y]: Position, stock = 200) {
-    const rock = new RockTile()
-    rock.stoneStock = stock
-    tiles[y]![x] = rock
-    return rock
-}
-
-function miningFixture(stock = 200) {
-    const tiles = createTiles()
-    const rock = putRock(tiles, [22, 16], stock)
+function miningFixture() {
     const player = new HumanPlayer()
-    const game = new Game(new World(tiles), [player])
+    const game = new Game(new World(createTiles()), [player])
+    const guildhall = game.spawnActor(GuildhallActor, player, [40, 40])!
     const mine = game.spawnActor(StoneMineActor, player, [16, 16])!
     const worker = game.spawnActor(HumanActor, player, [16, 22])!
     mine.recruitment.equip(worker)
-    return { game, player, mine, worker, rock, tiles }
+    return { game, player, guildhall, mine, worker }
 }
 
-function tickUntil(game: Game, done: () => boolean, limit = 500) {
+function tickUntil(game: Game, done: () => boolean, limit = 4000) {
     for (let tick = 0; tick < limit && !done(); tick++) game.tick()
     expect(done()).toBe(true)
 }
 
-test('builds a stone mine without nearby rocks but rejects water', () => {
-    const dryTiles = createTiles()
+test('builds a stone mine on dry ground without nearby rock and rejects water', () => {
     const dryPlayer = new HumanPlayer()
-    const dryGame = new Game(new World(dryTiles), [dryPlayer])
+    const dryGame = new Game(new World(createTiles()), [dryPlayer])
     const dryBuilder = dryGame.spawnActor(HumanActor, dryPlayer, [16, 22])!
     expect(
         dryGame.placeConstructionSites(
@@ -78,70 +70,78 @@ test('builds a stone mine without nearby rocks but rejects water', () => {
     ).toBeUndefined()
 })
 
-test('assigns one miner per mine, preserves the assignment and mines finite stone', async () => {
-    const { game, player, mine, worker, rock } = miningFixture()
+test('mines 20 stone per 40 game minutes and delivers it to the guildhall', () => {
+    const { game, player, guildhall, mine, worker } = miningFixture()
     const profession = worker.profession as MinerProfession
     expect(profession).toBeInstanceOf(MinerProfession)
     expect(profession.type).toBe(ProfessionType.Miner)
     expect(profession.mineId).toBe(mine.id)
+    expect(mine.stoneStock).toBe(500)
     expect(mine.getStatus()).toBe('working')
 
     const second = game.spawnActor(HumanActor, player, [16, 21])!
     expect(mine.canAssignWorker(second)).toBe(false)
 
-    tickUntil(game, () => mine.stoneStock > 0)
+    for (let i = 0; i < 100; i++) game.tick()
+    expect(mine.stoneStock).toBe(500)
+    expect(guildhall.stoneStock).toBe(0)
 
-    expect(mine.stoneStock).toBe(5)
-    expect(mine.getDepositStock()).toBe(rock.stoneStock)
-    expect(rock.stoneStock).toBe(195)
+    tickUntil(game, () => guildhall.stoneStock === 20)
+    expect(mine.stoneStock).toBe(480)
+    expect(profession.carriedStone).toBe(0)
 
     const loaded = Game.fromJSON(JSON.parse(JSON.stringify(game.toJSON())))
     const loadedMine = loaded.getActorById(mine.id) as StoneMineActor
+    const loadedHall = loaded.getActorById(guildhall.id) as GuildhallActor
     const loadedWorker = loaded.getActorById(worker.id) as HumanActor
-    expect(loadedMine.stoneStock).toBe(5)
+    expect(loadedMine.stoneStock).toBe(480)
+    expect(loadedHall.stoneStock).toBe(20)
     expect((loadedWorker.profession as MinerProfession).mineId).toBe(mine.id)
 })
 
-test('stops when the deposit is depleted and never creates negative stock', () => {
-    const { game, mine, rock } = miningFixture(2)
+test('saves miner cargo and partial mining progress', () => {
+    const { game, mine, worker } = miningFixture()
+    const profession = worker.profession as MinerProfession
+    for (let i = 0; i < 200; i++) game.tick()
+    const savedMiningMs = (
+        profession.toJSON() as ReturnType<MinerProfession['toJSON']> & {
+            miningElapsedMs: number
+        }
+    ).miningElapsedMs
+    expect(savedMiningMs).toBeGreaterThan(0)
 
-    tickUntil(game, () => mine.getDepositStock() === 0)
-
-    expect(rock.stoneStock).toBe(0)
-    expect(mine.stoneStock).toBe(2)
-    expect(mine.getStatus()).toBe('depleted')
-
-    for (let i = 0; i < 40; i++) game.tick()
-    expect(mine.stoneStock).toBe(2)
-    expect(rock.stoneStock).toBe(0)
-    expect(mine.mineStone(10)).toBe(0)
-    expect(mine.withdrawStone(99)).toBe(2)
-    expect(mine.stoneStock).toBe(0)
-    expect(mine.withdrawStone(-5)).toBe(0)
-    expect(mine.stoneStock).toBe(0)
-    expect(mine.collectStone(-5)).toBe(0)
-    expect(mine.stoneStock).toBe(0)
+    const loaded = Game.fromJSON(JSON.parse(JSON.stringify(game.toJSON())))
+    const loadedWorker = loaded.getActorById(worker.id) as HumanActor
+    const loadedProfession = loadedWorker.profession as MinerProfession
+    expect(loadedProfession.mineId).toBe(mine.id)
+    expect(loadedProfession.carriedStone).toBe(0)
+    expect(
+        (loadedProfession.toJSON() as { miningElapsedMs: number }).miningElapsedMs,
+    ).toBe(savedMiningMs)
 })
 
-test('shows waiting for a miner and releases the worker when the mine is destroyed', () => {
-    const { game, player, mine, worker } = miningFixture()
-    expect(mine.getStatus()).toBe('working')
+test('restores the mine reserve to 500 after one in-game day and saves its timer', () => {
+    const { game, mine } = miningFixture()
+    expect(mine.mineStone(120)).toBe(120)
+    expect(mine.stoneStock).toBe(380)
+    game.tick(REAL_MS_PER_GAME_DAY - 1)
+    expect(mine.stoneStock).toBe(380)
+    game.tick(1)
+    expect(mine.stoneStock).toBe(500)
 
-    game.removeActor(mine)
-
-    expect(worker.profession).toBeUndefined()
-    expect(game.getActorById(worker.id)).toBe(worker)
-
-    const emptyMine = game.spawnActor(StoneMineActor, player, [16, 16])!
-    expect(emptyMine.getStatus()).toBe('waiting')
+    mine.mineStone(25)
+    game.tick(REAL_MS_PER_GAME_DAY / 2)
+    const loaded = Game.fromJSON(JSON.parse(JSON.stringify(game.toJSON())))
+    const loadedMine = loaded.getActorById(mine.id) as StoneMineActor
+    expect(loadedMine.stoneStock).toBe(475)
+    loaded.tick(REAL_MS_PER_GAME_DAY / 2)
+    expect(loadedMine.stoneStock).toBe(500)
 })
 
 test('the settlement AI assigns a replacement miner after the assigned one dies', () => {
-    const tiles = createTiles()
-    putRock(tiles, [22, 16])
     const player = new HumanPlayer()
-    const game = new Game(new World(tiles), [player])
-    game.spawnActor(GuildhallActor, player, [30, 30])
+    const game = new Game(new World(createTiles()), [player])
+    game.spawnActor(GuildhallActor, player, [40, 40])
     const mine = game.spawnActor(StoneMineActor, player, [16, 16])!
     const first = game.spawnActor(HumanActor, player, [16, 22])!
     const second = game.spawnActor(HumanActor, player, [16, 21])!
@@ -162,17 +162,8 @@ test('the settlement AI assigns a replacement miner after the assigned one dies'
 test.each([1, 2, 3, 4])(
     'the settlement AI builds only the mine limit for level %i',
     (level) => {
-        const tiles = createTiles(64, 64)
-        for (const position of [
-            [44, 32],
-            [20, 32],
-            [32, 44],
-            [32, 20],
-        ] as Position[]) {
-            putRock(tiles, position)
-        }
         const player = new HumanPlayer()
-        const game = new Game(new World(tiles), [player])
+        const game = new Game(new World(createTiles()), [player])
         game.settlementLevel = level
         game.spawnActor(GuildhallActor, player, [32, 32])
         const builder = game.spawnActor(HumanActor, player, [32, 25])!
@@ -200,7 +191,6 @@ test.each([1, 2, 3, 4])(
         }
 
         expect(mines()).toBe(level)
-
         for (let step = 0; step < 5; step++) update()
         expect(mines() + mineSites().length).toBe(level)
         ai.destroy()

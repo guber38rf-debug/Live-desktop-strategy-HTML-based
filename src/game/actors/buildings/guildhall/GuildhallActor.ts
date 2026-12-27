@@ -24,6 +24,8 @@ export class GuildhallActor extends WoodStorageBuilding {
     public vegetableStock = 0
 
     public goldStock = 0
+    public readonly stoneCapacity = 500
+    public stoneStock = 0
 
     public traits: BuildingTrait[] = [
         new ResidenceTrait(this, {
@@ -67,6 +69,34 @@ export class GuildhallActor extends WoodStorageBuilding {
 
         this.meatStock -= withdrawn
         this.game.emitter.emit('meatStockChanged', this)
+        return withdrawn
+    }
+
+    public getFreeStoneStorage() {
+        return Math.max(0, this.stoneCapacity - this.stoneStock)
+    }
+
+    public collectStone(amount: number): number {
+        if (!Number.isFinite(amount) || amount <= 0) return 0
+        const accepted = Math.min(
+            Math.floor(amount),
+            this.getFreeStoneStorage(),
+        )
+        if (accepted <= 0) return 0
+        this.stoneStock += accepted
+        this.game.emitter.emit('stoneStockChanged', this)
+        return accepted
+    }
+
+    public withdrawStone(amount: number): number {
+        if (!Number.isFinite(amount) || amount <= 0) return 0
+        const withdrawn = Math.min(
+            Math.max(0, Math.floor(this.stoneStock)),
+            Math.floor(amount),
+        )
+        if (withdrawn <= 0) return 0
+        this.stoneStock -= withdrawn
+        this.game.emitter.emit('stoneStockChanged', this)
         return withdrawn
     }
 
@@ -151,6 +181,7 @@ export class GuildhallActor extends WoodStorageBuilding {
             meatStock: this.meatStock,
             vegetableStock: this.vegetableStock,
             goldStock: this.goldStock,
+            stoneStock: this.stoneStock,
         }
     }
 
@@ -159,6 +190,7 @@ export class GuildhallActor extends WoodStorageBuilding {
             meatStock?: number
             vegetableStock?: number
             goldStock?: number
+            stoneStock?: number
         },
     ) {
         super.fromJSON(json)
@@ -183,6 +215,13 @@ export class GuildhallActor extends WoodStorageBuilding {
         this.goldStock = Math.max(
             0,
             Number.isFinite(json.goldStock) ? Math.floor(json.goldStock!) : 0,
+        )
+        this.stoneStock = Math.max(
+            0,
+            Math.min(
+                Number.isFinite(json.stoneStock) ? Math.floor(json.stoneStock!) : 0,
+                this.stoneCapacity,
+            ),
         )
     }
 }

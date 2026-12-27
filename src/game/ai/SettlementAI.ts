@@ -166,17 +166,9 @@ export class SettlementAI {
             if (type === ActorType.ClockTower) {
                 if (this.countBuildings(ActorType.ClockTower) > 0) continue
 
-                const stone = this.game.actors.reduce(
-                    (total, actor) =>
-                        actor instanceof StoneMineActor &&
-                        actor.player === this.owner &&
-                        !actor.isDead()
-                            ? total + actor.stoneStock
-                            : total,
-                    0,
-                )
+                const stone = guildhall.stoneStock
                 if (stone < 100) return
-                if (this.buildClockTower(guildhall.position)) return
+                if (this.buildClockTower(guildhall)) return
                 continue
             }
 
@@ -184,15 +176,7 @@ export class SettlementAI {
                 if (this.countBuildings(ActorType.MageTower) > 0) continue
 
                 const cost = constructionCosts[ActorType.MageTower]
-                const stone = this.game.actors.reduce(
-                    (total, actor) =>
-                        actor instanceof StoneMineActor &&
-                        actor.player === this.owner &&
-                        !actor.isDead()
-                            ? total + actor.stoneStock
-                            : total,
-                    0,
-                )
+                const stone = guildhall.stoneStock
                 if (stone < cost) return
                 if (this.buildMageTower(guildhall)) return
                 continue
@@ -737,16 +721,7 @@ export class SettlementAI {
         if (this.countBuildings(ActorType.MageTower) > 0) return false
 
         const cost = constructionCosts[ActorType.MageTower]
-        const mines = this.game.actors.filter(
-            (actor): actor is StoneMineActor =>
-                actor instanceof StoneMineActor &&
-                actor.player === this.owner &&
-                !actor.isDead(),
-        )
-        const availableStone = mines.reduce(
-            (total, mine) => total + mine.stoneStock,
-            0,
-        )
+        const availableStone = guildhall.stoneStock
         if (availableStone < cost) return false
 
         const [width, height] = this.game.world.getSize()
@@ -793,11 +768,7 @@ export class SettlementAI {
 
                         if (!tower) continue
 
-                        let remaining = cost
-                        for (const mine of mines) {
-                            if (remaining <= 0) break
-                            remaining -= mine.withdrawStone(remaining)
-                        }
+                        guildhall.withdrawStone(cost)
 
                         console.info(
                             `[SettlementAI] Mage Tower built at ${x}, ${y}. ${cost} stone consumed.`,
@@ -811,21 +782,12 @@ export class SettlementAI {
         return false
     }
 
-    private buildClockTower(origin: Position): boolean {
+    private buildClockTower(guildhall: GuildhallActor): boolean {
+        const origin = guildhall.position
         // Башня строится один раз, когда шахты накопили 100 камня.
         if (this.countBuildings(ActorType.ClockTower) > 0) return false
 
-        const mines = this.game.actors.filter(
-            (actor): actor is StoneMineActor =>
-                actor instanceof StoneMineActor &&
-                actor.player === this.owner &&
-                !actor.isDead(),
-        )
-
-        const availableStone = mines.reduce(
-            (total, mine) => total + mine.stoneStock,
-            0,
-        )
+        const availableStone = guildhall.stoneStock
         if (availableStone < 100) return false
 
         const [width, height] = this.game.world.getSize()
@@ -872,11 +834,7 @@ export class SettlementAI {
                         if (!tower) continue
 
                         // Списываем камень только после успешного размещения.
-                        let remaining = 100
-                        for (const mine of mines) {
-                            if (remaining <= 0) break
-                            remaining -= mine.withdrawStone(remaining)
-                        }
+                        guildhall.withdrawStone(100)
 
                         console.info(
                             `[SettlementAI] Clock Tower built at ${x}, ${y}. 100 stone consumed.`,
