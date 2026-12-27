@@ -226,8 +226,7 @@ export class BuilderProfession extends Profession {
         )
         if (!campRoute) return
         const camp = campRoute.target
-        const deliveryRoute = this.game.pf.findRoute(
-            this.actor.position,
+        const deliveryRoute = this.findRoute(
             shuffle(camp.getDeliveryPositions()).map((position) => ({
                 target: camp,
                 positions: [position],
