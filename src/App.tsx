@@ -1,6 +1,5 @@
 import { FloraSpawner } from '+game/actors/flora/FloraSpawner'
 import { FishingHutActor } from '+game/actors/buildings/fishingHut/FishingHutActor'
-import { StoneMineActor } from '+game/actors/buildings/stoneMine/StoneMineActor'
 import { hasWoodStorage, isGuildhallActor, isHunterHutActor } from '+game/actors/helpers'
 import { Game, type GameJSON } from '+game/Game'
 import { SettlementAI } from '+game/ai/SettlementAI'
@@ -443,7 +442,7 @@ const SettlementStatus = ({
         game.actors.reduce(
             (total, actor) =>
                 total +
-                (actor instanceof StoneMineActor && actor.player === humanPlayer
+                (isGuildhallActor(actor) && actor.player === humanPlayer
                     ? actor.stoneStock
                     : 0),
             0,
