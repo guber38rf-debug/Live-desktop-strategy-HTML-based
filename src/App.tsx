@@ -539,7 +539,19 @@ const SettlementStatus = ({
                     <Mountain size={16} aria-hidden="true" />
                 </span>
                 <span className="max-[540px]:sr-only">Камень:</span>
-                <strong className="font-semibold text-game-gold">{stone}</strong>
+                <strong
+                    className="cursor-pointer font-semibold text-game-gold"
+                    title="Нажми, чтобы добавить 50 камня"
+                    onClick={() => {
+                        const hall = game.actors.find(
+                            (actor) => isGuildhallActor(actor) && actor.player === humanPlayer,
+                        )
+                        if (hall && isGuildhallActor(hall)) {
+                            hall.stoneStock += 50
+                            game.emitter.emit('stoneStockChanged', hall)
+                        }
+                    }}
+                >{stone}</strong>
             </span>
             <span className="inline-flex items-center gap-2">
                 <span className="inline-flex text-game-gold">
@@ -588,14 +600,38 @@ const SettlementStatus = ({
                     <Sprout size={16} aria-hidden="true" />
                 </span>
                 <span className="max-[540px]:sr-only">Овощи:</span>
-                <strong className="font-semibold text-game-gold">{vegetables}</strong>
+                <strong
+                    className="cursor-pointer font-semibold text-game-gold"
+                    title="Нажми, чтобы добавить 50 овощей"
+                    onClick={() => {
+                        const hall = game.actors.find(
+                            (actor) => isGuildhallActor(actor) && actor.player === humanPlayer,
+                        )
+                        if (hall && isGuildhallActor(hall)) {
+                            hall.vegetableStock += 50
+                            game.emitter.emit('vegetableStockChanged', hall)
+                        }
+                    }}
+                >{vegetables}</strong>
             </span>
             <span className="inline-flex items-center gap-2">
                 <span className="inline-flex text-game-gold">
                     <Coins size={16} aria-hidden="true" />
                 </span>
                 <span className="max-[540px]:sr-only">Золото:</span>
-                <strong className="font-semibold text-game-gold">{gold}</strong>
+                <strong
+                    className="cursor-pointer font-semibold text-game-gold"
+                    title="Нажми, чтобы добавить 50 золота"
+                    onClick={() => {
+                        const hall = game.actors.find(
+                            (actor) => isGuildhallActor(actor) && actor.player === humanPlayer,
+                        )
+                        if (hall && isGuildhallActor(hall)) {
+                            hall.goldStock += 50
+                            game.emitter.emit('goldStockChanged', hall)
+                        }
+                    }}
+                >{gold}</strong>
             </span>
             <Button
                 className="pointer-events-auto ml-1 rounded-full p-1.5"
