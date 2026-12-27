@@ -641,7 +641,11 @@ export class QuestManager {
 
         if (saved.length === HERO_GROUP_SIZE) {
             this.adventurers = saved
-            for (const hero of this.adventurers) hero.player = player
+            for (const [index, hero] of this.adventurers.entries()) {
+                hero.player = player
+                hero.name = quest.heroes[index]?.name ?? hero.name
+                hero.adventurerClass = quest.heroes[index]?.class ?? 'fighter'
+            }
             const spawnPositions = this.findEdgeSpawnPositions(
                 hall,
                 HERO_GROUP_SIZE,

@@ -126,6 +126,7 @@ export class HumanRenderer extends WalkableActorRenderer<HumanActor> {
     }
     private locomotion = new WeakMap<HumanActor, HumanLocomotion>()
     private humanModels = new WeakMap<HumanActor, Object3D>()
+    private adventurerVisuals = new WeakSet<HumanActor>()
 
     private attachments = new WeakMap<
         Object3D,
@@ -277,6 +278,7 @@ export class HumanRenderer extends WalkableActorRenderer<HumanActor> {
                 group.add(gltf.scene)
                 if (actor.isAdventurer && actor.adventurerClass) {
                     attachAdventurerClassVisuals(gltf.scene, actor.adventurerClass)
+                    this.adventurerVisuals.add(actor)
                 }
                 this.humanModels.set(actor, gltf.scene)
             }
@@ -320,6 +322,10 @@ export class HumanRenderer extends WalkableActorRenderer<HumanActor> {
         this.updateProfession()
         for (const actor of this.actorGroupMap.keys()) {
             const model = this.humanModels.get(actor)
+            if (model && actor.isAdventurer && actor.adventurerClass && !this.adventurerVisuals.has(actor)) {
+                attachAdventurerClassVisuals(model, actor.adventurerClass)
+                this.adventurerVisuals.add(actor)
+            }
             if (model) this.updateEquipment(actor, model)
         }
     }

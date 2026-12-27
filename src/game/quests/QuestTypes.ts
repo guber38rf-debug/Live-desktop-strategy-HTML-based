@@ -1,7 +1,7 @@
+import type { AdventurerClass } from '+game/actors/units/human/HumanActor'
+
 export type QuestStatus =
     'available' | 'in-progress' | 'completed' | 'failed' | 'group-dead' | 'retreated'
-
-import type { AdventurerClass } from '+game/actors/units/human/HumanActor'
 
 export interface QuestHero {
     name: string
