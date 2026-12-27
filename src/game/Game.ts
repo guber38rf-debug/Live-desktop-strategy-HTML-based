@@ -7,11 +7,13 @@ import { Emitter } from '+lib/Emitter'
 import { actorByType, actorFromJSON } from './actors'
 import { ConstructionSiteActor } from './actors/buildings/construction/ConstructionSiteActor'
 import { type ConstructionType } from './actors/buildings/construction/costs'
+import { FishingHutActor } from './actors/buildings/fishingHut/FishingHutActor'
+import { GateActor } from './actors/buildings/gate/GateActor'
 import type { GuildhallActor } from './actors/buildings/guildhall/GuildhallActor'
 import type { HunterHutActor } from './actors/buildings/hunterHut/HunterHutActor'
 import type { StoneMineActor } from './actors/buildings/stoneMine/StoneMineActor'
-import { FishingHutActor } from './actors/buildings/fishingHut/FishingHutActor'
-import { GateActor } from './actors/buildings/gate/GateActor'
+import { TavernActor } from './actors/buildings/tavern/TavernActor'
+import type { VegetableGardenActor } from './actors/buildings/vegetableGarden/VegetableGardenActor'
 import { BushActor } from './actors/flora/bush/BushActor'
 import type { TreeActor } from './actors/flora/tree/TreeActor'
 import {
@@ -35,11 +37,21 @@ import {
 import { Pathfinding } from './core/Pathfinding'
 import type { WalkableActor } from './core/WalkableActor'
 import type { WoodStorageBuilding } from './core/WoodStorageBuilding'
-import type { VegetableGardenActor } from './actors/buildings/vegetableGarden/VegetableGardenActor'
-import { FOOD_PORTION_SIZE, REAL_MS_PER_GAME_MINUTE, STARVATION_DURATION_MS } from './time'
 import { playerFromJSON } from './player'
 import { HumanPlayer } from './player/HumanPlayer'
 import { Projectiles } from './projectiles/Projectiles'
+import {
+    MAX_EXPEDITION_LOG_ENTRIES,
+    MAX_QUESTS,
+    type QuestState,
+} from './quests/QuestTypes'
+import {
+    FOOD_PORTION_SIZE,
+    MORALE_DECAY_PER_DAY,
+    REAL_MS_PER_GAME_DAY,
+    REAL_MS_PER_GAME_MINUTE,
+    STARVATION_DURATION_MS,
+} from './time'
 import { type ActorBlueprint, ActorType, type Position } from './types'
 import { prepareRockPlacement, rockFootprint } from './world/rockPlacement'
 import { createTerrainNoise, smooth } from './world/terrainNoise'
@@ -71,15 +83,19 @@ export class Game {
     public readonly wildlife?: WildlifePopulation
     loop: any
     public settlementLevel = 1
+    public questState?: QuestState
     public speedMultiplier = 1
     /** Time represented by the current tick. */
     public deltaMs = 0
     private clockMinutes = 8 * 60
+    /** Real milliseconds elapsed toward the next daily morale loss. */
+    public moraleDayElapsedMs = 0
     private actorTickDepth = 0
     private actorTickSnapshots: Actor[][] = []
 
     public emitter = new Emitter<{
         tick: undefined
+        questChanged: undefined
         timeChanged: undefined
         actorAdded: Actor
         actorRemoved: Actor
@@ -92,6 +108,9 @@ export class Game {
         stoneStockChanged: StoneMineActor
         vegetableStockChanged: GuildhallActor
         goldStockChanged: GuildhallActor
+        moraleChanged: HumanActor
+        moraleStockChanged: TavernActor
+        tavernStockChanged: TavernActor
         gardenChanged: VegetableGardenActor
         settlementLevelChanged: number
         speedChanged: undefined
@@ -155,6 +174,24 @@ export class Game {
         return this.clockMinutes < 6 * 60 || this.clockMinutes >= 18 * 60
     }
 
+    // Shared, minimal game weather derived from the existing clock. No separate
+    // weather simulation is created; towers and other systems read this state.
+    // It is fully determined by timeOfDay, so save/load restores it automatically.
+    public get temperature(): number {
+        // Coldest around dawn, warmest around mid-afternoon; roughly -4..+10 °C.
+        const minutes = this.clockMinutes % DAY_MINUTES
+        const phase = (minutes / DAY_MINUTES) * 2 * Math.PI
+        return 3 + 7 * Math.sin(phase - 0.55)
+    }
+
+    public get weather(): 'clear' | 'rain' | 'snow' {
+        const temperature = this.temperature
+        const phase = (this.clockMinutes % DAY_MINUTES) / DAY_MINUTES
+        if (temperature < 2) return 'snow'
+        if (phase >= 0.18 && phase <= 0.68) return 'rain'
+        return 'clear'
+    }
+
     public setTimeOfDay(minutes: number) {
         if (!Number.isFinite(minutes)) return
         const previousMinute = Math.floor(this.clockMinutes)
@@ -166,14 +203,16 @@ export class Game {
     }
 
     public tick(deltaMs = config.core.tickTime): void {
-        const elapsedMs =
-            Number.isFinite(deltaMs) && deltaMs > 0 ? deltaMs : 0
+        const elapsedMs = Number.isFinite(deltaMs) && deltaMs > 0 ? deltaMs : 0
         this.deltaMs = elapsedMs
         // Two real seconds equal one game minute.
         const previous = this.clockMinutes
         const next = previous + elapsedMs / REAL_MS_PER_GAME_MINUTE
         this.setTimeOfDay(next)
-        if (elapsedMs > 0) this.processNutrition(previous, elapsedMs)
+        if (elapsedMs > 0) {
+            this.processMoraleDecay(elapsedMs)
+            this.processNutrition(previous, elapsedMs)
+        }
         for (const [id, corpse] of this.corpses) {
             corpse.ageMs += Math.max(0, deltaMs)
             if (corpse.ageMs < corpseLifetimeMs) continue
@@ -208,13 +247,33 @@ export class Game {
         this.emitter.emit('tick')
     }
 
+    private processMoraleDecay(deltaMs: number): void {
+        if (!(deltaMs > 0)) return
+        this.moraleDayElapsedMs += deltaMs
+        while (this.moraleDayElapsedMs >= REAL_MS_PER_GAME_DAY) {
+            this.moraleDayElapsedMs -= REAL_MS_PER_GAME_DAY
+            for (const actor of [...this.actors]) {
+                if (!isHumanActor(actor) || actor.isAdventurer || actor.isDead()) continue
+                if (this.getActorById(actor.id) !== actor) continue
+                actor.morale = Math.max(0, actor.morale - MORALE_DECAY_PER_DAY)
+                this.emitter.emit('moraleChanged', actor)
+            }
+        }
+    }
+
     private processNutrition(previousMinutes: number, deltaMs: number): void {
         const elapsedMinutes = deltaMs / REAL_MS_PER_GAME_MINUTE
         if (!(elapsedMinutes > 0)) return
 
         // Hungry residents eat immediately once a full portion becomes available.
         for (const actor of [...this.actors]) {
-            if (!isHumanActor(actor) || actor.isDead() || !actor.starving) continue
+            if (
+                !isHumanActor(actor) ||
+                actor.isAdventurer ||
+                actor.isDead() ||
+                !actor.starving
+            )
+                continue
             if (this.feedResident(actor)) actor.receiveMeal()
         }
 
@@ -235,7 +294,12 @@ export class Game {
             const nextMeal = mealEvents[mealIndex] ?? Infinity
             let nextDeath = Infinity
             for (const actor of this.actors) {
-                if (!isHumanActor(actor) || actor.isDead() || !actor.starving)
+                if (
+                    !isHumanActor(actor) ||
+                    actor.isAdventurer ||
+                    actor.isDead() ||
+                    !actor.starving
+                )
                     continue
                 const remainingMs = Math.max(
                     0,
@@ -252,7 +316,12 @@ export class Game {
             if (step > 0) {
                 const stepMs = step * REAL_MS_PER_GAME_MINUTE
                 for (const actor of this.actors) {
-                    if (!isHumanActor(actor) || actor.isDead() || !actor.starving)
+                    if (
+                        !isHumanActor(actor) ||
+                        actor.isAdventurer ||
+                        actor.isDead() ||
+                        !actor.starving
+                    )
                         continue
                     actor.starvationMs = Math.min(
                         STARVATION_DURATION_MS,
@@ -268,8 +337,7 @@ export class Game {
                 for (const actor of [...this.actors]) {
                     if (!isHumanActor(actor) || actor.isDead() || !actor.starving)
                         continue
-                    if (actor.starvationMs < STARVATION_DURATION_MS - 1e-3)
-                        continue
+                    if (actor.starvationMs < STARVATION_DURATION_MS - 1e-3) continue
                     actor.starvationMs = STARVATION_DURATION_MS
                     actor.hp = 0
                     actor.death()
@@ -290,7 +358,7 @@ export class Game {
 
     private feedResidents(): void {
         for (const actor of [...this.actors]) {
-            if (!isHumanActor(actor) || actor.isDead()) continue
+            if (!isHumanActor(actor) || actor.isAdventurer || actor.isDead()) continue
             if (this.getActorById(actor.id) !== actor) continue
             if (this.feedResident(actor)) actor.receiveMeal()
             else actor.missMeal()
@@ -310,12 +378,11 @@ export class Game {
         )
         const kind = available[Math.max(0, index)]!
         return (
-            this.withdrawFood(actor.player, kind, FOOD_PORTION_SIZE) ===
-            FOOD_PORTION_SIZE
+            this.withdrawFood(actor.player, kind, FOOD_PORTION_SIZE) === FOOD_PORTION_SIZE
         )
     }
 
-    private getFoodStock(player: Player): Record<FoodKind, number> {
+    public getFoodStock(player: Player): Record<FoodKind, number> {
         const stock: Record<FoodKind, number> = {
             meat: 0,
             fish: 0,
@@ -336,19 +403,12 @@ export class Game {
         return stock
     }
 
-    private withdrawFood(
-        player: Player,
-        kind: FoodKind,
-        amount: number,
-    ): number {
+    public withdrawFood(player: Player, kind: FoodKind, amount: number): number {
         let remaining = Math.max(0, Math.floor(amount))
         for (const actor of this.actors) {
             if (remaining <= 0) break
             if (actor.player !== player || actor.isDead()) continue
-            if (
-                kind === 'meat' &&
-                (isGuildhallActor(actor) || isHunterHutActor(actor))
-            ) {
+            if (kind === 'meat' && (isGuildhallActor(actor) || isHunterHutActor(actor))) {
                 remaining -= actor.withdrawMeat(remaining)
             } else if (kind === 'fish' && actor instanceof FishingHutActor) {
                 remaining -= actor.withdrawFish(remaining)
@@ -359,10 +419,34 @@ export class Game {
         return Math.max(0, Math.floor(amount)) - remaining
     }
 
+    public getSettlementGold(player: Player): number {
+        return this.actors.reduce((total, actor) => {
+            if (actor.player !== player || actor.isDead()) return total
+            if (isGuildhallActor(actor)) {
+                return total + Math.max(0, Math.floor(Number(actor.goldStock) || 0))
+            }
+            return total
+        }, 0)
+    }
+
+    public withdrawSettlementGold(player: Player, amount: number): number {
+        if (!Number.isFinite(amount) || amount <= 0) return 0
+        const requested = Math.floor(amount)
+        let remaining = requested
+        for (const actor of this.actors) {
+            if (remaining <= 0) break
+            if (actor.player !== player || actor.isDead()) continue
+            if (!isGuildhallActor(actor)) continue
+            remaining -= actor.withdrawGold(remaining)
+        }
+        return requested - remaining
+    }
+
     public addActor(actor: Actor): void {
         this.actors.push(actor)
         this.pf.update()
         this.registerBuildingSurfaces(actor)
+        if (actor instanceof TavernActor) actor.ensureInnkeeper()
         this.emitter.emit('actorAdded', actor)
     }
 
@@ -413,6 +497,13 @@ export class Game {
         this.pf.surfaces.replace(actor.id, [])
         this.pf.update()
         this.resolveUnsupportedUnits()
+        if (isHumanActor(actor)) {
+            for (const tavern of this.findActorsByType(ActorType.Tavern)) {
+                if (tavern instanceof TavernActor && tavern.player === actor.player) {
+                    tavern.ensureInnkeeper()
+                }
+            }
+        }
         for (const player of this.players) {
             if (!(player instanceof HumanPlayer)) continue
             if (player.constructionBuilders.includes(actor as HumanActor)) {
@@ -430,7 +521,10 @@ export class Game {
         this.emitter.emit('actorRemoved', actor)
     }
 
-    public replaceBuilding(actor: BuildingActor, type: ConstructionType): BuildingActor | undefined {
+    public replaceBuilding(
+        actor: BuildingActor,
+        type: ConstructionType,
+    ): BuildingActor | undefined {
         const index = this.actors.indexOf(actor)
         if (index === -1) return
 
@@ -451,9 +545,16 @@ export class Game {
 
         replacement.setRotation(actor.rotation)
         replacement.seed = actor.seed
-        replacement.hp = replacement.maxHp * (actor.maxHp > 0 ? actor.hp / actor.maxHp : 1)
+        replacement.hp =
+            replacement.maxHp * (actor.maxHp > 0 ? actor.hp / actor.maxHp : 1)
 
-        if (!this.canPlaceBuildings(replacement.blueprint, [replacement.position], replacement.rotation)) {
+        if (
+            !this.canPlaceBuildings(
+                replacement.blueprint,
+                [replacement.position],
+                replacement.rotation,
+            )
+        ) {
             this.actors.splice(index, 0, actor)
             this.placeBuilding(actor)
             this.pf.update()
@@ -650,6 +751,24 @@ export class Game {
                 return false
         }
 
+        // Buildings may only be placed inside the guaranteed settlement
+        // platform, so nothing ever gets built outside the prepared area.
+        const platform = this.world.platform
+        if (platform) {
+            for (const key of proposed) {
+                const parts = key.split(',')
+                const x = Number(parts[0])
+                const y = Number(parts[1])
+                if (
+                    x < platform.left ||
+                    x > platform.right ||
+                    y < platform.top ||
+                    y > platform.bottom
+                )
+                    return false
+            }
+        }
+
         const spacing = Math.max(0, Math.floor(minimumSpacing))
 
         return !this.actors.some((actor) => {
@@ -728,6 +847,7 @@ export class Game {
         this.placeBuilding(building)
         this.pf.update()
         this.registerBuildingSurfaces(building)
+        if (building instanceof TavernActor) building.ensureInnkeeper()
         this.emitter.emit('actorRemoved', site)
         this.emitter.emit('actorAdded', building)
         for (const player of this.players) {
@@ -742,11 +862,7 @@ export class Game {
     }
 
     public getConstructionWorkSpots(site: ConstructionSiteActor) {
-        return this.getBuildingWorkSpots(
-            site.blueprint,
-            site.position,
-            site.rotation,
-        )
+        return this.getBuildingWorkSpots(site.blueprint, site.position, site.rotation)
     }
 
     public getBuildingWorkSpots(
@@ -794,6 +910,19 @@ export class Game {
                 .filter(({ type }) => type === ActorType.Tree)
                 .map(({ position }) => position.join(',')),
         )
+        // Keep terrain grading inside the platform so the surrounding natural
+        // relief is preserved and no seam appears at the platform edge.
+        const platform = this.world.platform
+        let apronLeft = left - BUILDING_APRON_RADIUS
+        let apronTop = top - BUILDING_APRON_RADIUS
+        let apronRight = right + BUILDING_APRON_RADIUS
+        let apronBottom = bottom + BUILDING_APRON_RADIUS
+        if (platform) {
+            apronLeft = Math.max(apronLeft, platform.left)
+            apronTop = Math.max(apronTop, platform.top)
+            apronRight = Math.min(apronRight, platform.right)
+            apronBottom = Math.min(apronBottom, platform.bottom)
+        }
         this.world.setMultipleTiles((set, get) => {
             const { height } = get(actor.position)
             const maxRelief = actor.blueprint.height * 0.28
@@ -810,13 +939,13 @@ export class Game {
                 set(position, tile)
             }
             for (
-                let y = top - BUILDING_APRON_RADIUS;
-                y <= bottom + BUILDING_APRON_RADIUS;
+                let y = apronTop;
+                y <= apronBottom;
                 y++
             ) {
                 for (
-                    let x = left - BUILDING_APRON_RADIUS;
-                    x <= right + BUILDING_APRON_RADIUS;
+                    let x = apronLeft;
+                    x <= apronRight;
                     x++
                 ) {
                     const edge: Position = [
@@ -974,6 +1103,31 @@ export class Game {
             world: this.world.toJSON(),
             timeOfDay: this.clockMinutes,
             settlementLevel: this.settlementLevel,
+            questState: this.questState
+                ? {
+                      ...this.questState,
+                      heroes: (this.questState.heroes ?? []).map((hero) => ({
+                          ...hero,
+                      })),
+                      availableQuests: (this.questState.availableQuests ?? [])
+                          .slice(0, MAX_QUESTS - 1)
+                          .map((task) => ({
+                              ...task,
+                              heroes: (task.heroes ?? []).map((hero) => ({
+                                  ...hero,
+                              })),
+                          })),
+                      expeditionLog: (this.questState.expeditionLog ?? [])
+                          .slice(0, MAX_EXPEDITION_LOG_ENTRIES)
+                          .map((entry) => ({
+                              ...entry,
+                              heroes: (entry.heroes ?? []).map((hero) => ({
+                                  ...hero,
+                              })),
+                          })),
+                  }
+                : undefined,
+            moraleDayElapsedMs: this.moraleDayElapsedMs,
             wildlife: this.wildlife?.toJSON(),
             constructionTerrainDeferred: true,
             buildingTerrainOwners: true,
@@ -994,6 +1148,31 @@ export class Game {
 
         const game = new Game(world, players)
         game.settlementLevel = json.settlementLevel ?? 1
+        game.questState = json.questState
+            ? {
+                  ...json.questState,
+                  heroes: (json.questState.heroes ?? []).map((hero) => ({
+                      ...hero,
+                  })),
+                  availableQuests: (json.questState.availableQuests ?? [])
+                      .slice(0, MAX_QUESTS - 1)
+                      .map((task) => ({
+                          ...task,
+                          heroes: (task.heroes ?? []).map((hero) => ({
+                              ...hero,
+                          })),
+                      })),
+                  expeditionLog: (json.questState.expeditionLog ?? [])
+                      .slice(0, MAX_EXPEDITION_LOG_ENTRIES)
+                      .map((entry) => ({
+                          ...entry,
+                          heroes: (entry.heroes ?? []).map((hero) => ({ ...hero })),
+                      })),
+              }
+            : undefined
+        game.moraleDayElapsedMs = Number.isFinite(json.moraleDayElapsedMs)
+            ? Math.max(0, Math.min(json.moraleDayElapsedMs!, REAL_MS_PER_GAME_DAY))
+            : 0
         if (json.wildlife) game.wildlife?.restore(json.wildlife)
         if (json.timeOfDay !== undefined) game.setTimeOfDay(json.timeOfDay)
 
@@ -1083,9 +1262,11 @@ export interface GameJSON {
     corpses?: CorpseJSON[]
     timeOfDay?: number
     settlementLevel?: number
+    moraleDayElapsedMs?: number
     wildlife?: WildlifeJSON
     constructionTerrainDeferred?: true
     buildingTerrainOwners?: true
     players: PlayerJSON[]
     actors: ActorJSON[]
+    questState?: QuestState
 }

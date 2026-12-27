@@ -27,6 +27,8 @@ const icons = {
     [ActorType.StoneMine]: Mountain,
     [ActorType.ClockTower]: Landmark,
     [ActorType.VegetableGarden]: Sprout,
+    [ActorType.Tavern]: Landmark,
+    [ActorType.MageTower]: Castle,
     [ActorType.Barracks]: Castle,
     [ActorType.Stakewall]: Fence,
     [ActorType.StoneWall]: Castle,

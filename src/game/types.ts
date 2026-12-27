@@ -21,6 +21,8 @@ export enum ActorType {
     StoneMine = 'StoneMine',
     ClockTower = 'ClockTower',
     VegetableGarden = 'VegetableGarden',
+    Tavern = 'Tavern',
+    MageTower = 'MageTower',
     Barracks = 'Barracks',
     Stakewall = 'Stakewall',
     StoneWall = 'StoneWall',
@@ -57,6 +59,8 @@ export const actorTypesByCategory = {
         ActorType.StoneMine,
         ActorType.ClockTower,
         ActorType.VegetableGarden,
+        ActorType.Tavern,
+        ActorType.MageTower,
         ActorType.Barracks,
     ],
     'Timber fortifications': [

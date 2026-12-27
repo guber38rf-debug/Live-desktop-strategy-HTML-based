@@ -58,7 +58,7 @@ export const resourceDefinitions: Record<ResourceType, ResourceDefinition> = {
     [ResourceType.Morale]: {
         label: 'Мораль',
         category: 'population',
-        implemented: false,
+        implemented: true,
     },
     [ResourceType.Gold]: {
         label: 'Золото',

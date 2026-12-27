@@ -6,6 +6,8 @@ import { fishingHutBlueprint } from '+game/actors/buildings/fishingHut/FishingHu
 import { stoneMineBlueprint } from '+game/actors/buildings/stoneMine/StoneMineBlueprint'
 import { stakewallBlueprint } from '+game/actors/buildings/stakewall/StakewallBlueprint'
 import { vegetableGardenBlueprint } from '+game/actors/buildings/vegetableGarden/VegetableGardenBlueprint'
+import { tavernBlueprint } from '+game/actors/buildings/tavern/TavernBlueprint'
+import { mageTowerBlueprint } from '+game/actors/buildings/mageTower/MageTowerBlueprint'
 import { stoneGateBlueprint } from '../stoneGate/stoneGateBlueprint'
 import { stoneWallBlueprint } from '+game/actors/buildings/stoneWall/StoneWallBlueprint'
 import { largeStoneTowerBlueprint, stoneTowerBlueprint } from '../stoneTower/stoneTowerBlueprint'
@@ -30,6 +32,8 @@ export const buildingBlueprints = {
     [ActorType.FishingHut]: fishingHutBlueprint,
     [ActorType.StoneMine]: stoneMineBlueprint,
     [ActorType.VegetableGarden]: vegetableGardenBlueprint,
+    [ActorType.Tavern]: tavernBlueprint,
+    [ActorType.MageTower]: mageTowerBlueprint,
     [ActorType.Gallery]: galleryBlueprint,
     [ActorType.StoneGallery]: stoneGalleryBlueprint,
     [ActorType.StoneGalleryStairs]: stoneGalleryStairsBlueprint,

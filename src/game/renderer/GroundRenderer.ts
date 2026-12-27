@@ -2,46 +2,42 @@ import { config } from '+config'
 import { type Game } from '+game/Game'
 import { createTerrainNoise } from '+game/world/terrainNoise'
 import { TileType } from '+game/world/types'
+import { type ClockInfo } from '+game/types'
 import { getPositionByIndex } from '+helpers/array'
 import { type HorizontalPlaneGeometry } from '+helpers/three'
 
 import {
-    BackSide,
     BufferAttribute,
     Color,
-    DoubleSide,
     LinearSRGBColorSpace,
     Mesh,
     MeshStandardMaterial,
     Ray,
     type Raycaster,
-    RepeatWrapping,
-    SRGBColorSpace,
-    type Texture,
-    TextureLoader,
     Vector3,
 } from 'three'
-import {
-    bumpMap,
-    mix,
-    positionLocal,
-    positionView,
-    reference,
-    texture,
-    vec3,
-} from 'three/tsl'
-import { MeshStandardNodeMaterial } from 'three/webgpu'
+import { type MeshStandardNodeMaterial } from 'three/webgpu'
 
 import { BasicRenderer } from './lib/BasicRenderer'
 import { createWordPlane } from './lib/createWordPlane'
 import { raycastGround } from './lib/raycastGround'
+import {
+    createGroundMaterial,
+    createRockMaterial,
+    disposeTerrainTextures,
+    loadTerrainTextures,
+    type TerrainTextures,
+} from './lib/terrainMaterials'
+import { updateTerrainNormals } from './lib/terrainNormals'
 import { TerrainRocks } from './lib/TerrainRocks'
-import colorUrl from './textures/test4color.png'
-import heightUrl from './textures/test4height.png'
+import { TerrainScatter } from './lib/TerrainScatter'
+import { TerrainSurfaceWeights } from './lib/terrainSurface'
 
 export class GroundRenderer extends BasicRenderer {
     private groundMesh?: Mesh
     private groundMaterial: MeshStandardNodeMaterial
+    private rockMaterial: MeshStandardNodeMaterial
+    private textures?: TerrainTextures
     private readonly unsubscribeTileUpdate: () => void
     private readonly untrackTileChanges: () => void
     private readonly changedTiles = new Set<number>()
@@ -50,6 +46,8 @@ export class GroundRenderer extends BasicRenderer {
     private wireframeMesh?: Mesh
     private readonly leafLitter: ReturnType<typeof createTerrainNoise>
     private readonly rocks: TerrainRocks
+    private readonly scatter: TerrainScatter
+    private readonly surfaceWeights: TerrainSurfaceWeights
     private geometry?: HorizontalPlaneGeometry
 
     constructor(public game: Game) {
@@ -63,30 +61,27 @@ export class GroundRenderer extends BasicRenderer {
             'color',
             new BufferAttribute(new Float32Array(count * 3), 3),
         )
-
-        this.groundMaterial = new MeshStandardNodeMaterial({
-            side: DoubleSide,
-            // Cull sunlit front faces in the shadow pass so terrain does not
-            // self-shadow into stripes while shady slopes still cast shadows.
-            shadowSide: BackSide,
-            metalness: 0.1,
-            roughness: 0.9,
-            vertexColors: true,
-            flatShading: true,
-        })
-
-        if (config.renderer.texture) {
-            this.loadGroundTextures()
-        }
+        this.geometry.setAttribute(
+            'surface',
+            new BufferAttribute(new Float32Array(count * 4), 4),
+        )
+        this.surfaceWeights = new TerrainSurfaceWeights(game.world)
+        this.textures = config.renderer.texture ? loadTerrainTextures() : undefined
+        this.groundMaterial = createGroundMaterial(this.textures)
+        this.rockMaterial = createRockMaterial(this.textures)
 
         this.groundMesh = new Mesh(this.geometry, this.groundMaterial)
         this.groundMesh.castShadow = true
         this.groundMesh.receiveShadow = true
         this.group.add(this.groundMesh)
+
+        this.scatter = new TerrainScatter(game.world, config.renderer.tileSize)
+        this.group.add(this.scatter.group)
+
         this.rocks = new TerrainRocks(
             game.world,
             config.renderer.tileSize,
-            this.groundMaterial,
+            this.rockMaterial,
         )
         this.group.add(this.rocks.group)
 
@@ -122,55 +117,6 @@ export class GroundRenderer extends BasicRenderer {
         return this.rocks.raycast(raycaster)
     }
 
-    private loadGroundTextures() {
-        const loader = new TextureLoader()
-        const colorMap = loader.load(colorUrl)
-        colorMap.wrapS = RepeatWrapping
-        colorMap.wrapT = RepeatWrapping
-        colorMap.colorSpace = SRGBColorSpace
-        this.groundMaterial.map = colorMap
-
-        // Use the terrain's local coordinates after instancing so cliffs and rocks
-        // share the ground's texture scale, even where their UVs stretch.
-        const normal = positionLocal.dFdx().cross(positionLocal.dFdy()).normalize()
-        const weights = normal.abs().pow(4)
-        const blend = weights.div(weights.x.add(weights.y).add(weights.z))
-        const sampleTriplanar = (map: Texture, tileSpan: number) => {
-            const position = positionLocal.div(config.renderer.tileSize * tileSpan)
-            return texture(map, position.zy)
-                .rgb.mul(blend.x)
-                .add(texture(map, position.xz).rgb.mul(blend.y))
-                .add(texture(map, position.xy).rgb.mul(blend.z))
-        }
-
-        // Increase grain contrast around the texture's average linear brightness.
-        // The node material multiplies this result by vertex and instance tints.
-        const grain = sampleTriplanar(colorMap, 38)
-            .sub(0.23)
-            .mul(1.45)
-            .add(0.23)
-            .saturate()
-        this.groundMaterial.colorNode = mix(vec3(1), grain, 0.68)
-
-        const heightMap = loader.load(heightUrl)
-        heightMap.wrapS = RepeatWrapping
-        heightMap.wrapT = RepeatWrapping
-        this.groundMaterial.bumpMap = heightMap
-        this.groundMaterial.bumpScale = config.renderer.tileSize * 0.025
-        // The bump node uses unit screen-space tangents. Convert the relief from
-        // world units to a per-pixel scale so it holds up on close rock faces.
-        const pixelSpan = positionView
-            .dFdx()
-            .length()
-            .add(positionView.dFdy().length())
-            .mul(0.5)
-            .max(config.renderer.tileSize * 0.01)
-        this.groundMaterial.normalNode = bumpMap(
-            sampleTriplanar(heightMap, 34).r,
-            reference('bumpScale', 'float', this.groundMaterial).div(pixelSpan),
-        )
-    }
-
     public groundDistance(raycaster: Raycaster) {
         const ground = this.focusDistance(raycaster)
         if (!this.wireframeMesh) return ground
@@ -196,34 +142,46 @@ export class GroundRenderer extends BasicRenderer {
         return distance === undefined ? undefined : distance + near
     }
 
+    public override render(_clockInfo: ClockInfo) {
+        this.scatter.sync()
+    }
+
     public init() {
         this.renderTiles()
+        this.scatter.init()
     }
 
     public destroy() {
         this.unsubscribeTileUpdate()
         this.untrackTileChanges()
         this.rocks.dispose()
-        this.groundMaterial.map?.dispose()
-        this.groundMaterial.bumpMap?.dispose()
+        this.scatter.destroy()
         this.groundMaterial.dispose()
+        this.rockMaterial.dispose()
+        if (this.textures) disposeTerrainTextures(this.textures)
     }
 
     private renderTiles(indices?: Iterable<number>) {
         if (!this.groundMesh || !this.geometry) return
 
         const { world } = this.game
-        const [wordWidth] = world.getSize()
+        const [wordWidth, wordHeight] = world.getSize()
 
         const position = this.geometry.attributes.position as BufferAttribute
+        const normal = this.geometry.attributes.normal as BufferAttribute
         const colors = this.geometry.attributes.color as BufferAttribute
+        const surface = this.geometry.attributes.surface as BufferAttribute
         const color = new Color()
 
         let heightsChanged = false
         let rocksChanged = this.rockRevision !== world.rockRevision
         const vertex = new Vector3()
         const bounds = this.geometry.boundingSphere
-        for (const i of indices ?? Array.from({ length: position.count }, (_, i) => i)) {
+        const changed = indices ? Array.from(indices) : undefined
+        const iterable =
+            changed ??
+            Array.from({ length: position.count }, (_, index) => index)
+        for (const i of iterable) {
             const positionOnMap = getPositionByIndex(i, wordWidth)
             const tile = world.getTile(positionOnMap)
             const height = Math.fround(tile.height * config.renderer.tileSize)
@@ -292,7 +250,29 @@ export class GroundRenderer extends BasicRenderer {
 
         colors.needsUpdate = true
         if (heightsChanged) position.needsUpdate = true
-        if (!indices) this.geometry.computeBoundingSphere()
+        if (!indices) {
+            this.surfaceWeights.computeAll(surface)
+            updateTerrainNormals(
+                position,
+                normal,
+                wordWidth,
+                wordHeight,
+                config.renderer.tileSize,
+            )
+            this.geometry.computeBoundingSphere()
+        } else if (indices) {
+            this.surfaceWeights.update(indices, surface)
+            if (heightsChanged)
+                updateTerrainNormals(
+                    position,
+                    normal,
+                    wordWidth,
+                    wordHeight,
+                    config.renderer.tileSize,
+                    indices,
+                )
+            this.scatter.updateTiles(indices)
+        }
         if (rocksChanged || this.cliffRevision !== world.cliffRevision) {
             this.rocks.update(rocksChanged)
             this.rockRevision = world.rockRevision

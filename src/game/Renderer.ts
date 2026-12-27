@@ -48,6 +48,14 @@ const SHOWCASE_BOKEH_APERTURE = 0.0025
 const SHOWCASE_BOKEH_MAX_BLUR = 0.011
 const AUTOFOCUS_INTERVAL = 0.075
 const AUTOFOCUS_DAMPING = 24
+const MAX_PIXEL_RATIO = 2
+const MIN_RENDER_SCALE = 0.65
+const RENDER_SCALE_DOWN_STEP = 0.12
+const RENDER_SCALE_UP_STEP = 0.06
+const RESOLUTION_ADJUST_INTERVAL = 1500
+const SLOW_FRAME_SECONDS = 1 / 46
+const FAST_FRAME_SECONDS = 1 / 58
+const FRAME_TIME_SMOOTHING = 0.05
 
 type StatsWindow = Window & { logStats?: () => void }
 
@@ -77,6 +85,10 @@ export class Renderer {
     public scene = new Scene()
 
     private clock = new Timer()
+    private renderScale = 1
+    private smoothedFrameSeconds = 1 / 60
+    private lastFrameTime?: number
+    private lastResolutionChange = 0
     private standingSurfaceRenderer?: StandingSurfaceRenderer
     private moveIndicatorRenderer?: MoveIndicatorRenderer
     private ground: GroundRenderer
@@ -94,9 +106,9 @@ export class Renderer {
         public player: HumanPlayer,
         public rootEl: HTMLElement,
     ) {
-        // 512 lights, 64px screen tiles, 16 depth slices, and 24 lights per cluster.
-        // Three.js fits the grid to each render target on both backends.
-        this.gpu.lighting = new ClusteredLighting(512, 64, 16, 24)
+        // Keep clustered lighting small so the per-fragment light loop and cluster
+        // buffers stay light on integrated GPUs. 256 lights is ample for the map.
+        this.gpu.lighting = new ClusteredLighting(256, 64, 12, 12)
         this.gpu.toneMapping = ReinhardToneMapping
         this.gpu.toneMappingExposure = Math.pow(config.renderer.exposure, 4.0)
 
@@ -138,7 +150,10 @@ export class Renderer {
         this.updatePostProcessing()
 
         this.loadRenderers()
-        this.rtsCamera.init(showcase ? this.game.world : undefined, fixedOverview ? this.game.world : undefined)
+        this.rtsCamera.init(
+            showcase ? this.game.world : undefined,
+            fixedOverview ? this.game.world : undefined,
+        )
         this.ground.init()
         this.resize()
         this.clock.reset()
@@ -295,6 +310,7 @@ export class Renderer {
     private handleWindowBlur = () => {
         this.isWindowFocused = false
         this.nextUnfocusedFrame = 0
+        this.lastFrameTime = undefined
     }
 
     public followActor(actor: Actor) {
@@ -353,7 +369,7 @@ export class Renderer {
     }
 
     private loadRenderers() {
-        this.addBasicRenderer(this.ground, false)
+        this.addBasicRenderer(this.ground)
         if (!this.showcase) {
             this.standingSurfaceRenderer = new StandingSurfaceRenderer(
                 this.game.pf.surfaces,
@@ -412,7 +428,8 @@ export class Renderer {
         const width = window.innerWidth
         const height = window.innerHeight
         const aspect = width / height
-        const pixelRatio = Math.min(window.devicePixelRatio, 2)
+        const pixelRatio =
+            Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO) * this.renderScale
 
         this.rtsCamera.camera.aspect = aspect
         this.rtsCamera.camera.updateProjectionMatrix()
@@ -428,10 +445,47 @@ export class Renderer {
             this.nextUnfocusedFrame = time + 1000 / config.core.unfocusedFpsLimit
         }
 
+        this.updateAdaptiveResolution(time)
         this.gpu.info.reset()
         stats.begin()
         this.render()
         stats.end()
+    }
+
+    /**
+     * Lower the internal render resolution when the frame budget is missed and
+     * restore it when there is headroom. Hysteresis and a cooldown keep it stable.
+     */
+    private updateAdaptiveResolution(time: number) {
+        const previous = this.lastFrameTime
+        this.lastFrameTime = time
+        // Showcase recordings and paused/throttled frames should not change quality.
+        if (this.showcase || previous === undefined) return
+        const frameSeconds = (time - previous) / 1000
+        if (frameSeconds <= 0 || frameSeconds > 0.1) return
+
+        this.smoothedFrameSeconds +=
+            (frameSeconds - this.smoothedFrameSeconds) * FRAME_TIME_SMOOTHING
+        if (time - this.lastResolutionChange < RESOLUTION_ADJUST_INTERVAL) return
+
+        if (
+            this.smoothedFrameSeconds > SLOW_FRAME_SECONDS &&
+            this.renderScale > MIN_RENDER_SCALE
+        ) {
+            this.renderScale = Math.max(
+                MIN_RENDER_SCALE,
+                this.renderScale - RENDER_SCALE_DOWN_STEP,
+            )
+            this.lastResolutionChange = time
+            this.resize()
+        } else if (
+            this.smoothedFrameSeconds < FAST_FRAME_SECONDS &&
+            this.renderScale < 1
+        ) {
+            this.renderScale = Math.min(1, this.renderScale + RENDER_SCALE_UP_STEP)
+            this.lastResolutionChange = time
+            this.resize()
+        }
     }
 
     private render() {

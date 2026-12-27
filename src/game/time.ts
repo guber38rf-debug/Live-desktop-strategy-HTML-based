@@ -7,3 +7,26 @@ export const VEGETABLE_GARDEN_CYCLE_MS = 40 * REAL_MS_PER_GAME_SECOND
 /** A resident without a full meal dies after two in-game hours. */
 export const STARVATION_DURATION_MS = 2 * 60 * REAL_MS_PER_GAME_MINUTE
 export const FOOD_PORTION_SIZE = 5
+
+/** Real milliseconds that represent one in-game day. */
+export const REAL_MS_PER_GAME_DAY = 24 * 60 * REAL_MS_PER_GAME_MINUTE
+
+/** Individual morale lost by every resident at the start of a new day. */
+export const MORALE_DECAY_PER_DAY = 10
+/** Individual morale restored by one tavern visit step. */
+export const MORALE_RESTORE_STEP = 10
+/** Gold paid for one morale restore step. */
+export const MORALE_RESTORE_GOLD_COST = 1
+/** Tavern stock spent for one morale restore step. */
+export const MORALE_RESTORE_STOCK_COST = 1
+/** Residents at or below this threshold visit the tavern as a priority. */
+export const MORALE_PRIORITY_THRESHOLD = 25
+/** Residents above this morale do not need a tavern visit. */
+export const MORALE_VISIT_MAX = 60
+
+/** One unit of tavern morale takes one in-game second to produce. */
+export const TAVERN_PRODUCTION_INTERVAL_MS = REAL_MS_PER_GAME_SECOND
+/** Maximum units of each ingredient the innkeeper carries per trip. */
+export const TAVERN_CARRY_LIMIT = 15
+/** Minimum amount of each settlement ingredient left after a withdrawal. */
+export const TAVERN_RESOURCE_RESERVE = 100

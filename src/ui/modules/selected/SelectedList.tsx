@@ -5,10 +5,16 @@ import {
     isConstructionType,
 } from '+game/actors/buildings/construction/costs'
 import { GateActor } from '+game/actors/buildings/gate/GateActor'
-import { type StoneMineActor, StoneMineActor as StoneMineActorClass } from '+game/actors/buildings/stoneMine/StoneMineActor'
 import type { GuildhallActor } from '+game/actors/buildings/guildhall/GuildhallActor'
-import { type VegetableGardenActor, VegetableGardenActor as VegetableGardenActorClass } from '+game/actors/buildings/vegetableGarden/VegetableGardenActor'
 import type { HunterHutActor } from '+game/actors/buildings/hunterHut/HunterHutActor'
+import {
+    type StoneMineActor,
+    StoneMineActor as StoneMineActorClass,
+} from '+game/actors/buildings/stoneMine/StoneMineActor'
+import {
+    type VegetableGardenActor,
+    VegetableGardenActor as VegetableGardenActorClass,
+} from '+game/actors/buildings/vegetableGarden/VegetableGardenActor'
 import {
     hasWoodStorage,
     isGuildhallActor,
@@ -21,6 +27,7 @@ import { type Actor } from '+game/core/Actor'
 import type { WoodStorageBuilding } from '+game/core/WoodStorageBuilding'
 import { type HumanPlayer } from '+game/player/HumanPlayer'
 import { ProfessionType } from '+game/professions/types'
+import { MAX_QUESTS } from '+game/quests/QuestTypes'
 import type { Renderer } from '+game/Renderer'
 import { ActorType, actorTypesByCategory } from '+game/types'
 import { Button } from '+ui/components/base/Button'
@@ -90,7 +97,8 @@ export const SelectedList = ({ humanPlayer, renderer }: SelectedListProps) => {
     const singleActor = selectedActors.length === 1 ? selectedActors[0] : undefined
     const subscribeSettlementLevel = useCallback(
         (refresh: () => void) =>
-            singleActor?.game?.emitter?.on('settlementLevelChanged', refresh) ?? (() => {}),
+            singleActor?.game?.emitter?.on('settlementLevelChanged', refresh) ??
+            (() => {}),
         [singleActor],
     )
     const settlementLevel = useSyncExternalStore(
@@ -208,7 +216,10 @@ export const SelectedList = ({ humanPlayer, renderer }: SelectedListProps) => {
                             <VegetableGardenDetails garden={singleActor} />
                         )}
                         {isGuildhallActor(singleActor) && (
-                            <GuildhallFoodStock hall={singleActor} />
+                            <>
+                                <GuildhallFoodStock hall={singleActor} />
+                                <QuestBoard hall={singleActor} />
+                            </>
                         )}
                     </div>
                 )}
@@ -542,12 +553,7 @@ const StoneMineDetails = ({ mine }: { mine: StoneMineActor }) => {
     const subscribe = useCallback(
         (refresh: () => void) =>
             mine.game.emitter.on(
-                [
-                    'stoneStockChanged',
-                    'professionChanged',
-                    'actorAdded',
-                    'actorRemoved',
-                ],
+                ['stoneStockChanged', 'professionChanged', 'actorAdded', 'actorRemoved'],
                 refresh,
             ),
         [mine],
@@ -574,21 +580,31 @@ const StoneMineDetails = ({ mine }: { mine: StoneMineActor }) => {
 const GuildhallFoodStock = ({ hall }: { hall: GuildhallActor }) => {
     const subscribe = useCallback(
         (refresh: () => void) =>
-            hall.game.emitter.on('vegetableStockChanged', refresh),
+            hall.game.emitter.on(['vegetableStockChanged', 'goldStockChanged'], refresh),
         [hall],
     )
     const vegetables = useSyncExternalStore(subscribe, () => hall.vegetableStock)
+    const gold = useSyncExternalStore(subscribe, () => hall.goldStock)
     return (
-        <span>
-            Vegetable stock:{' '}
-            <strong className="font-bold text-game-gold tabular-nums">
-                {vegetables} / {hall.vegetableCapacity}
-            </strong>
-        </span>
+        <>
+            <span>
+                Vegetable stock:{' '}
+                <strong className="font-bold text-game-gold tabular-nums">
+                    {vegetables} / {hall.vegetableCapacity}
+                </strong>
+            </span>
+            <span>
+                Gold:{' '}
+                <strong className="font-bold text-game-gold tabular-nums">{gold}</strong>
+            </span>
+        </>
     )
 }
 
-const gardenStatusLabels: Record<ReturnType<VegetableGardenActor['getStatus']>, string> = {
+const gardenStatusLabels: Record<
+    ReturnType<VegetableGardenActor['getStatus']>,
+    string
+> = {
     growing: 'Растёт',
     ready: 'Урожай готов',
     waiting: 'Ожидает фермера',
@@ -612,9 +628,7 @@ const VegetableGardenDetails = ({ garden }: { garden: VegetableGardenActor }) =>
         <>
             <span>
                 Vegetables:{' '}
-                <strong className="font-bold text-game-gold tabular-nums">
-                    {ready}
-                </strong>{' '}
+                <strong className="font-bold text-game-gold tabular-nums">{ready}</strong>{' '}
                 · {progress}%
             </span>
             <span>
@@ -623,5 +637,145 @@ const VegetableGardenDetails = ({ garden }: { garden: VegetableGardenActor }) =>
                 </strong>
             </span>
         </>
+    )
+}
+
+interface QuestTaskView {
+    id: string
+    status: string
+    title: string
+    objective: string
+    forestSector: string
+    groupSize: number
+    skeletonsRemaining: number
+    durationGameMs: number
+    elapsedGameMs: number
+    retryCooldownRealMs: number
+    result: string
+    heroes: { name: string; level: number }[]
+    successfulQuests: number
+}
+
+const QuestBoard = ({ hall }: { hall: GuildhallActor }) => {
+    const subscribe = useCallback(
+        (refresh: () => void) => hall.game.emitter.on('questChanged', refresh),
+        [hall],
+    )
+
+    const snapshot = useSyncExternalStore(subscribe, () => {
+        const quest = hall.game.questState
+        if (!quest) return ''
+        return JSON.stringify({
+            id: quest.id,
+            status: quest.status,
+            title: quest.title,
+            objective: quest.objective,
+            forestSector: quest.forestSector,
+            groupSize: quest.groupSize,
+            skeletonsRemaining: quest.skeletonsRemaining,
+            durationGameMs: quest.durationGameMs,
+            elapsedGameMs: quest.elapsedGameMs,
+            retryCooldownRealMs: quest.retryCooldownRealMs,
+            result: quest.result,
+            heroes: quest.heroes ?? [],
+            successfulQuests: quest.successfulQuests ?? 0,
+            availableQuests: quest.availableQuests ?? [],
+        })
+    })
+
+    if (!snapshot) return null
+
+    const activeQuest = JSON.parse(snapshot) as QuestTaskView & {
+        availableQuests: QuestTaskView[]
+    }
+    const tasks = [
+        { ...activeQuest, isActive: true },
+        ...activeQuest.availableQuests.map((task) => ({
+            ...task,
+            isActive: false,
+        })),
+    ].slice(0, MAX_QUESTS)
+
+    const remainingGameMinutes = Math.ceil(
+        Math.max(
+            0,
+            Number(activeQuest.durationGameMs) - Number(activeQuest.elapsedGameMs),
+        ) / 2000,
+    )
+    const remainingHours = Math.floor(remainingGameMinutes / 60)
+    const remainingMinutes = remainingGameMinutes % 60
+
+    const statusLabels: Record<string, string> = {
+        available: 'Ожидает героев',
+        'in-progress': 'Группа выполняет задание',
+        completed: 'Задание выполнено',
+        failed: 'Задание провалено',
+        'group-dead': 'Группа погибла',
+        retreated: 'Группа отступила',
+    }
+
+    return (
+        <div className="mt-2 flex w-full flex-col gap-1 border-t border-game-gold/30 pt-2">
+            <strong className="text-game-gold">Доска заданий</strong>
+            {tasks.map((task, taskIndex) => (
+                <div
+                    key={`${task.id}:${taskIndex}`}
+                    className="flex w-full flex-col gap-1 border-b border-game-gold/20 pb-1 last:border-b-0"
+                >
+                    <span className="font-semibold">{task.title}</span>
+                    <span>{task.objective}</span>
+                    <span>Место: {task.forestSector}</span>
+                    {task.isActive ? (
+                        <>
+                            <span>Группа: {task.groupSize} героев</span>
+                            <span>
+                                Успешных походов: {task.successfulQuests}
+                            </span>
+                            <div className="flex flex-wrap gap-x-3">
+                                <span className="text-game-gold">
+                                    Уровни героев:
+                                </span>
+                                {(task.heroes ?? []).map((hero, index) => (
+                                    <span key={`${hero.name}:${index}`}>
+                                        {hero.name} — уровень {hero.level}
+                                    </span>
+                                ))}
+                            </div>
+                            {task.status === 'in-progress' && (
+                                <>
+                                    <span>
+                                        Осталось скелетов:{' '}
+                                        {task.skeletonsRemaining}
+                                    </span>
+                                    <span>
+                                        Осталось игрового времени:{' '}
+                                        {remainingHours} ч. {remainingMinutes} мин.
+                                    </span>
+                                </>
+                            )}
+                            {task.status === 'group-dead' && (
+                                <span>
+                                    До прибытия новой группы:{' '}
+                                    {Math.ceil(
+                                        Number(task.retryCooldownRealMs) / 1000,
+                                    )}{' '}
+                                    сек.
+                                </span>
+                            )}
+                            <strong>
+                                {statusLabels[task.status] ??
+                                    task.status ??
+                                    'Неизвестный статус'}
+                            </strong>
+                            {task.result && <span>{task.result}</span>}
+                        </>
+                    ) : (
+                        <strong>
+                            {statusLabels[task.status] ?? 'Ожидает героев'}
+                        </strong>
+                    )}
+                </div>
+            ))}
+        </div>
     )
 }

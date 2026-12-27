@@ -119,7 +119,12 @@ const equipmentSlots: EquipmentSlot[] = ['Hands', 'Armor']
 
 export class HumanRenderer extends WalkableActorRenderer<HumanActor> {
     public actorType = ActorType.Human
+
+    protected override getActorLabel(actor: HumanActor) {
+        return actor.name
+    }
     private locomotion = new WeakMap<HumanActor, HumanLocomotion>()
+    private humanModels = new WeakMap<HumanActor, Object3D>()
 
     private attachments = new WeakMap<
         Object3D,
@@ -143,6 +148,7 @@ export class HumanRenderer extends WalkableActorRenderer<HumanActor> {
             mixer.uncacheRoot(mixer.getRoot())
             this.locomotion.delete(actor)
         }
+        this.humanModels.delete(actor)
         if (model) this.disposeHumanModel(model)
     }
 
@@ -268,6 +274,7 @@ export class HumanRenderer extends WalkableActorRenderer<HumanActor> {
                 gltf.scene.position.y = 0.025 * config.renderer.tileSize
 
                 group.add(gltf.scene)
+                this.humanModels.set(actor, gltf.scene)
             }
         })
 
@@ -307,8 +314,8 @@ export class HumanRenderer extends WalkableActorRenderer<HumanActor> {
     public render(clockInfo: ClockInfo): void {
         super.render(clockInfo)
         this.updateProfession()
-        for (const [actor, group] of this.actorGroupMap) {
-            const model = group.getObjectByName(ACTOR_MODEL_OBJECT3D_NAME)
+        for (const actor of this.actorGroupMap.keys()) {
+            const model = this.humanModels.get(actor)
             if (model) this.updateEquipment(actor, model)
         }
     }
@@ -546,9 +553,12 @@ export class HumanRenderer extends WalkableActorRenderer<HumanActor> {
 
     protected updateProfession() {
         this.actorGroupMap.forEach((group, actor) => {
-            if (!actor.profession || !group.getObjectByName(ACTOR_MODEL_OBJECT3D_NAME))
+            if (
+                !actor.profession ||
+                this.actorPreviousProfession.get(actor) === actor.profession
+            )
                 return
-            if (this.actorPreviousProfession.get(actor) === actor.profession) return
+            if (!this.humanModels.get(actor)) return
             this.actorPreviousProfession.set(actor, actor.profession)
             this.swapToProfessionActorModel(actor)
         })

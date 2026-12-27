@@ -1,6 +1,8 @@
 import { BuilderProfession } from './BuilderProfession'
 import { GuardianProfession } from './GuardianProfession'
 import { HunterProfession } from './HunterProfession'
+import { InnkeeperProfession } from './InnkeeperProfession'
+import { MageProfession } from './MageProfession'
 import { MinerProfession } from './MinerProfession'
 import { FishingProfession } from './FishingProfession'
 import { FarmerProfession } from './FarmerProfession'
@@ -21,4 +23,6 @@ export const professionByType: Record<ProfessionType, ProfessionClass> = {
     [ProfessionType.Woodcutter]: WoodcutterProfession,
     [ProfessionType.Miner]: MinerProfession,
     [ProfessionType.Farmer]: FarmerProfession,
+    [ProfessionType.Innkeeper]: InnkeeperProfession,
+    [ProfessionType.Mage]: MageProfession,
 }

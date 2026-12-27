@@ -12,6 +12,7 @@ import { updateObjectPosition } from '+helpers/three'
 import {
     BoxGeometry,
     type Camera,
+    CanvasTexture,
     CircleGeometry,
     EdgesGeometry,
     Group,
@@ -41,6 +42,11 @@ export abstract class ActorRenderer<TActor extends Actor> extends BasicRenderer 
     protected actorGroupMap = new Map<TActor, Group>()
     private actorInteractionShapeMap = new Map<Mesh, TActor>()
     private localLights = new Map<Group, { light: PointLight; nightOnly: boolean }>()
+    private hpState = new WeakMap<Group, { hp: Mesh; hpBg: Mesh; ratio: number }>()
+    private labelCache = new Map<
+        string,
+        { texture: CanvasTexture; material: SpriteMaterial; width: number }
+    >()
 
     constructor(
         public game: Game,
@@ -68,6 +74,73 @@ export abstract class ActorRenderer<TActor extends Actor> extends BasicRenderer 
             light.dispose()
         }
         this.localLights.clear()
+
+        for (const entry of this.labelCache.values()) {
+            entry.material.dispose()
+            entry.texture.dispose()
+        }
+        this.labelCache.clear()
+    }
+
+    protected getActorLabel(_actor: TActor): string | undefined {
+        return undefined
+    }
+
+    private createActorLabel(text: string): Sprite | undefined {
+        let cached = this.labelCache.get(text)
+
+        if (!cached) {
+            const canvas = document.createElement('canvas')
+            const measureContext = canvas.getContext('2d')
+            if (!measureContext) return undefined
+
+            measureContext.font = 'bold 42px Arial, sans-serif'
+            const textWidth = Math.ceil(measureContext.measureText(text).width)
+
+            canvas.width = textWidth + 40
+            canvas.height = 72
+
+            const context = canvas.getContext('2d')
+            if (!context) return undefined
+
+            context.font = 'bold 42px Arial, sans-serif'
+            context.textAlign = 'center'
+            context.textBaseline = 'middle'
+            context.fillStyle = 'rgba(20, 16, 12, 0.82)'
+            context.fillRect(0, 0, canvas.width, canvas.height)
+            context.fillStyle = '#ffffff'
+            context.fillText(text, canvas.width / 2, canvas.height / 2)
+
+            const texture = new CanvasTexture(canvas)
+            const material = new SpriteMaterial({
+                map: texture,
+                transparent: true,
+                depthTest: false,
+                depthWrite: false,
+            })
+
+            cached = {
+                texture,
+                material,
+                width: canvas.width,
+            }
+            this.labelCache.set(text, cached)
+        }
+
+        const sprite = new Sprite(cached.material)
+        const tileSize = config.renderer.tileSize
+        const height = 0.38 * tileSize
+
+        sprite.name = 'actorLabel'
+        sprite.scale.set(
+            Math.max(1.1 * tileSize, (cached.width / 72) * height),
+            height,
+            1,
+        )
+        sprite.position.y = 3.55 * tileSize
+        sprite.renderOrder = 3
+
+        return sprite
     }
 
     public createActorModel(
@@ -98,6 +171,12 @@ export abstract class ActorRenderer<TActor extends Actor> extends BasicRenderer 
         hpBg.position.y = hp.position.y
         group.add(hpBg)
         group.add(hp)
+
+        const label = this.getActorLabel(actor)
+        if (label) {
+            const labelSprite = this.createActorLabel(label)
+            if (labelSprite) group.add(labelSprite)
+        }
 
         const interactionShape = this.createInteractionMesh(actor)
         group.add(interactionShape)
@@ -306,20 +385,29 @@ export abstract class ActorRenderer<TActor extends Actor> extends BasicRenderer 
 
     protected updateHP() {
         this.actorGroupMap.forEach((group, actor) => {
-            const hpMesh = group.getObjectByName('hp') as Mesh
-            const hpBgMesh = group.getObjectByName('hpBg') as Mesh
-            hpMesh.scale.x = (actor.hp / actor.maxHp) * 2 * config.renderer.tileSize
-
-            if (hpMesh.material instanceof SpriteMaterial) {
-                // Green to red larp based on hp
-                const healthPercent = actor.hp / actor.maxHp
-                const red = 1 * (1 - healthPercent) * 2
-                const green = 1 * healthPercent - 0.5
-                const blue = 0.2 * healthPercent
-                hpMesh.material.color.setRGB(red, green, blue)
+            let state = this.hpState.get(group)
+            if (!state) {
+                const hp = group.getObjectByName('hp') as Mesh | undefined
+                const hpBg = group.getObjectByName('hpBg') as Mesh | undefined
+                if (!hp || !hpBg) return
+                state = { hp, hpBg, ratio: -1 }
+                this.hpState.set(group, state)
             }
-            hpMesh.visible = actor.hp < actor.maxHp
-            hpBgMesh.visible = hpMesh.visible
+            const healthPercent = actor.hp / actor.maxHp
+            if (state.ratio === healthPercent) return
+            const visible = healthPercent < 1
+            state.ratio = healthPercent
+            state.hp.scale.x = healthPercent * 2 * config.renderer.tileSize
+
+            if (state.hp.material instanceof SpriteMaterial) {
+                // Green to red bar based on hp.
+                const red = (1 - healthPercent) * 2
+                const green = healthPercent - 0.5
+                const blue = 0.2 * healthPercent
+                state.hp.material.color.setRGB(red, green, blue)
+            }
+            state.hp.visible = visible
+            state.hpBg.visible = visible
         })
     }
 

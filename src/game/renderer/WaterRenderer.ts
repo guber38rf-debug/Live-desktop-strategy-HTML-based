@@ -17,11 +17,15 @@ import {
 import {
     attribute,
     cameraPosition,
+    cameraViewMatrix,
     color,
+    cos,
+    float,
     Fn,
     mix,
     normalView,
     normalWorld,
+    normalWorldGeometry,
     positionGeometry,
     positionViewDirection,
     positionWorld,
@@ -47,6 +51,11 @@ const MAX_WAVE_HEIGHT = 0.22
 const MAX_FALL_WARP = 0.16
 const FALL_VERTICAL_FACTOR = 0.65
 const WATER_BASE_COLOR = 0x3b5a63
+const WATER_SHALLOW_COLOR = 0x4d837c
+const WATER_DEEP_COLOR = 0x1c4356
+const WATER_SHORE_FOAM_COLOR = 0xdce8e4
+const WATER_DEPTH_SPAN = 1.15
+const WATER_WAVE_NORMAL_STRENGTH = 1.25
 const WATERFALL_FOAM_COLOR = 0xeef6fa
 const DEFAULT_SKY_ZENITH = 0x518dcc
 const DEFAULT_SKY_HORIZON = 0x9da99b
@@ -70,7 +79,7 @@ export class WaterRenderer extends BasicRenderer {
         side: DoubleSide,
         roughness: 0.08,
         metalness: 0.45,
-        flatShading: true,
+        flatShading: false,
         transparent: true,
         opacity: 0.62,
         depthWrite: false,
@@ -90,31 +99,64 @@ export class WaterRenderer extends BasicRenderer {
         const time = this.elapsedTime
         const falling = attribute('falling', 'float')
         const foamSpread = attribute('foam', 'float')
-        const shore = attribute('shore', 'float')
+        const shore = attribute('shore', 'float').saturate()
+        const depth = attribute('depth', 'float').saturate()
+        // Damp ripples near banks using both painted shore markers and real depth.
+        const bank = shore.max(float(1).sub(smoothstep(0.02, 0.28, depth))).saturate()
+        const rippleDamping = bank.mul(-0.85).add(1)
+        const waterCoords = positionGeometry.div(scale)
+        const wavePhaseX = waterCoords.x
+            .mul(1.8)
+            .add(waterCoords.z.mul(0.6))
+            .add(sin(waterCoords.z.mul(1.1)).mul(0.7))
+            .sub(time.mul(2.1))
+        const wavePhaseZ = waterCoords.z
+            .mul(1.75)
+            .sub(waterCoords.x.mul(0.52))
+            .add(sin(waterCoords.x.mul(1.2)).mul(0.65))
+            .sub(time.mul(1.65))
+        const wavePhaseDiagonal = waterCoords.x
+            .mul(1.55)
+            .sub(waterCoords.z.mul(1.7))
+            .add(time.mul(1.4))
+        // Analytic wave slope keeps shading smooth while the vertex displacement
+        // adds only a slight silhouette and surface movement.
+        const waveSlopeX = cos(wavePhaseX)
+            .mul(0.075 * 1.8)
+            .add(
+                cos(wavePhaseZ)
+                    .mul(
+                        cos(waterCoords.x.mul(1.2))
+                            .mul(1.2 * 0.65)
+                            .sub(0.52),
+                    )
+                    .mul(0.062),
+            )
+            .add(cos(wavePhaseDiagonal).mul(0.031 * 1.55))
+            .mul(rippleDamping)
+        const waveSlopeZ = cos(wavePhaseX)
+            .mul(
+                cos(waterCoords.z.mul(1.1))
+                    .mul(1.1 * 0.7)
+                    .add(0.6),
+            )
+            .mul(0.075)
+            .add(cos(wavePhaseZ).mul(0.062 * 1.75))
+            .add(cos(wavePhaseDiagonal).mul(0.031 * -1.7))
+            .mul(rippleDamping)
+        const waveNormal = vec3(
+            normalWorldGeometry.x.sub(waveSlopeX.mul(WATER_WAVE_NORMAL_STRENGTH)),
+            normalWorldGeometry.y,
+            normalWorldGeometry.z.sub(waveSlopeZ.mul(WATER_WAVE_NORMAL_STRENGTH)),
+        ).normalize()
+        this.material.normalNode = waveNormal.transformDirection(cameraViewMatrix)
         this.material.positionNode = Fn(() => {
-            const { x, y, z } = positionGeometry.div(scale).toVar()
+            const { x, y, z } = waterCoords.toVar()
             // Crossing ripples use map coordinates, including across ribbon joins.
-            const rippleX = sin(
-                x
-                    .mul(1.8)
-                    .add(z.mul(0.6))
-                    .add(sin(z.mul(1.1)).mul(0.7))
-                    .sub(time.mul(2.1)),
-            ).mul(0.075)
-            const rippleZ = sin(
-                z
-                    .mul(1.75)
-                    .sub(x.mul(0.52))
-                    .add(sin(x.mul(1.2)).mul(0.65))
-                    .sub(time.mul(1.65)),
-            ).mul(0.062)
-            const rippleDiagonal = sin(
-                x.mul(1.55).sub(z.mul(1.7)).add(time.mul(1.4)),
-            ).mul(0.031)
-            const wave = rippleX
-                .add(rippleZ)
-                .add(rippleDiagonal)
-                .mul(shore.mul(-0.85).add(1))
+            const rippleX = sin(wavePhaseX).mul(0.075)
+            const rippleZ = sin(wavePhaseZ).mul(0.062)
+            const rippleDiagonal = sin(wavePhaseDiagonal).mul(0.031)
+            const wave = rippleX.add(rippleZ).add(rippleDiagonal).mul(rippleDamping)
             const churnWeight = falling.max(foamSpread.mul(0.35))
             const fallWarp = sin(y.mul(1.45).add(time.mul(8.5)).add(x.mul(0.8)))
                 .mul(sin(y.mul(0.72).add(time.mul(6.2)).add(z.mul(1.1))))
@@ -135,7 +177,6 @@ export class WaterRenderer extends BasicRenderer {
             .saturate()
             .oneMinus()
             .pow(2)
-        const waterCoords = positionGeometry.div(scale)
         const reflected = reflect(
             positionWorld.sub(cameraPosition).normalize(),
             normalWorld,
@@ -146,7 +187,13 @@ export class WaterRenderer extends BasicRenderer {
             smoothstep(0, 0.75, reflected.y.max(0)),
         )
         const skyMix = mix(0.5, 0.82, fresnel)
-        const waterTint = mix(color(WATER_BASE_COLOR), skyReflection, skyMix)
+        // Natural shallow-to-deep colour gradient under the sky reflection.
+        const depthTint = mix(
+            color(WATER_SHALLOW_COLOR),
+            color(WATER_DEEP_COLOR),
+            smoothstep(0.03, 0.78, depth),
+        )
+        const waterTint = mix(depthTint, skyReflection, skyMix)
         const slope = normalWorld.y.abs().oneMinus().saturate()
         const steepness = smoothstep(0.12, 0.58, slope)
         const facetTilt = normalWorld.x.abs().add(normalWorld.z.abs()).saturate()
@@ -168,19 +215,48 @@ export class WaterRenderer extends BasicRenderer {
             .mul(mix(0.55, 1.15, facetChurn))
             .saturate()
 
-        this.material.colorNode = mix(waterTint, color(WATERFALL_FOAM_COLOR), foam)
-        this.material.metalnessNode = mix(mix(0.45, 0.72, fresnel), 0.06, foam)
-        this.material.roughnessNode = mix(mix(0.08, 0.02, fresnel), 0.55, foam)
+        // Thin, gently moving foam line where the surface meets the bank.
+        const bankFoam = depth
+            .mul(11)
+            .saturate()
+            .oneMinus()
+            .mul(bank)
+            .mul(
+                sin(time.mul(1.7).add(waterCoords.x.mul(1.4)).sub(waterCoords.z.mul(1.2)))
+                    .mul(0.5)
+                    .add(0.5),
+            )
+            .mul(0.2)
+        const foamMix = foam.max(bankFoam)
+        this.material.colorNode = mix(
+            mix(waterTint, color(WATERFALL_FOAM_COLOR), foam),
+            color(WATER_SHORE_FOAM_COLOR),
+            bankFoam,
+        )
+        this.material.metalnessNode = mix(
+            mix(mix(0.45, 0.72, fresnel), 0.06, foam),
+            0.04,
+            bankFoam,
+        )
+        this.material.roughnessNode = mix(
+            mix(mix(0.08, 0.02, fresnel), 0.55, foam),
+            0.68,
+            bankFoam,
+        )
         const cellUV = waterCoords.xz.div(vec2(width, height))
         const waterVisibility = texture(this.terrainWaterMask, cellUV).r.max(
             attribute('painted', 'float'),
         )
-        this.material.opacityNode = mix(mix(0.62, 0.86, fresnel), 0.84, foam).mul(
-            waterVisibility,
+        // Clear shallows reveal the bed; deep water and grazing reflections stay denser.
+        const depthOpacity = mix(
+            mix(0.32, 0.8, smoothstep(0.02, 0.8, depth)),
+            0.9,
+            fresnel,
         )
+        this.material.opacityNode = mix(depthOpacity, 0.92, foamMix).mul(waterVisibility)
 
         for (const region of world.waterRegions) {
-            const geometry = createSurface(region, size, scale)
+            const geometry = createSurface(region, size, scale, world)
             this.geometries.push(geometry)
             this.group.add(new Mesh(geometry, this.materials))
         }
@@ -228,6 +304,7 @@ export class WaterRenderer extends BasicRenderer {
                         { kind: 'painted', surface },
                         size,
                         scale,
+                        world,
                     )
                     this.paintedWater = new Mesh(geometry, this.materials)
                     this.group.add(this.paintedWater)
@@ -270,6 +347,7 @@ function createSurface(
     region: WaterRegion | { kind: 'painted'; surface: TerrainWaterSurface },
     [width, height]: [number, number],
     scale: number,
+    world: World,
 ) {
     const geometry = new BufferGeometry()
     const painted = region.kind === 'painted' ? region.surface : undefined
@@ -494,7 +572,38 @@ function createSurface(
     }
     geometry.setAttribute('falling', vertexFalling)
     geometry.setAttribute('foam', new Float32BufferAttribute(foamValues, 1))
+    // Per-vertex depth below the water surface drives colour, opacity and bank
+    // foam. Sampling the height grid once at build time keeps the shader cheap.
+    const [worldWidth, worldHeight] = world.getSize()
+    const tiles = world.tiles
+    const terrainHeight = (x: number, z: number) => {
+        const x0 = Math.max(0, Math.min(worldWidth - 1, Math.floor(x)))
+        const z0 = Math.max(0, Math.min(worldHeight - 1, Math.floor(z)))
+        const x1 = Math.min(worldWidth - 1, x0 + 1)
+        const z1 = Math.min(worldHeight - 1, z0 + 1)
+        const fx = Math.max(0, Math.min(1, x - x0))
+        const fz = Math.max(0, Math.min(1, z - z0))
+        const h00 = tiles[z0]?.[x0]?.height ?? 0
+        const h10 = tiles[z0]?.[x1]?.height ?? 0
+        const h01 = tiles[z1]?.[x0]?.height ?? 0
+        const h11 = tiles[z1]?.[x1]?.height ?? 0
+        const top = h00 + (h10 - h00) * fx
+        const bottom = h01 + (h11 - h01) * fx
+        return top + (bottom - top) * fz
+    }
+    const vertexDepth = new Float32Array(vertexCount)
+    for (let i = 0; i < vertexCount; i++) {
+        const x = vertices[i * 3]!
+        const y = vertices[i * 3 + 1]!
+        const z = vertices[i * 3 + 2]!
+        const depth = Math.max(0, y - terrainHeight(x, z))
+        vertexDepth[i] = Math.min(1, depth / WATER_DEPTH_SPAN)
+    }
+    geometry.setAttribute('depth', new Float32BufferAttribute(vertexDepth, 1))
     geometry.setIndex(indices)
+    // Smooth interpolated normals remove per-triangle lighting jumps on the
+    // surface, banks and river bends. The shader then perturbs them with waves.
+    geometry.computeVertexNormals()
     geometry.computeBoundingSphere()
     const fallDisplacement = fallingVertices.length
         ? MAX_FALL_WARP * Math.hypot(1, FALL_VERTICAL_FACTOR, 1)

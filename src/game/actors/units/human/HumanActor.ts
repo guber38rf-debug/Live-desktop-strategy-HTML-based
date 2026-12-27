@@ -6,8 +6,13 @@ import { WalkableActor, type WalkableActorJSON } from '+game/core/WalkableActor'
 import { professionByType } from '+game/professions'
 import { type Profession, type ProfessionJSON } from '+game/professions/Profession'
 import { ProfessionType } from '+game/professions/types'
+import {
+    MORALE_PRIORITY_THRESHOLD,
+    MORALE_VISIT_MAX,
+} from '+game/time'
+import { type TavernActor } from '+game/actors/buildings/tavern/TavernActor'
 import { ActorType, type PathStep, type Position } from '+game/types'
-import { addPosition, distanceBetweenPoints } from '+helpers/math'
+import { addPosition, distanceBetweenPoints, isSamePosition } from '+helpers/math'
 import { random } from '+helpers/random'
 
 import { type Equipment, type EquipmentSlot, type ItemId, items } from './equipment'
@@ -19,19 +24,35 @@ function matchesStep(a: PathStep, b: PathStep) {
     return a.x === b.x && a.y === b.y && a.surface === b.surface
 }
 
+const humanNames = [
+    'Иван', 'Пётр', 'Михаил', 'Алексей', 'Никита',
+    'Фёдор', 'Григорий', 'Андрей', 'Степан', 'Егор',
+    'Мария', 'Анна', 'Дарья', 'Алиса', 'Екатерина',
+    'Софья', 'Елена', 'Ольга', 'Ирина', 'Варвара',
+]
+
+function generateHumanName() {
+    return humanNames[Math.floor(Math.random() * humanNames.length)]
+}
+
 export class HumanActor extends WalkableActor {
+    public isAdventurer = false
     public type = ActorType.Human
+    public name = generateHumanName()
     public maxHp = config.human.hp
     private equipment: Equipment = { Hands: null, Armor: null }
     public lastAction?: { kind: HumanAction; origin: Position; target: Position }
     public profession?: Profession
     public target?: Actor
     public home?: BuildingActor
+    /** Personal morale in percent, from 0 to 100. */
+    public morale = 100
     /** True while this resident has missed a meal and is on the starvation clock. */
     public starving = false
     /** In-game milliseconds elapsed since the missed meal. */
     public starvationMs = 0
     private recruitmentOrder?: { buildingId: string; pickupTicks?: number }
+    private tavernVisit?: { tavernId: string; destination: Position }
 
     public get isStarving() {
         return this.starving
@@ -51,7 +72,18 @@ export class HumanActor extends WalkableActor {
 
     public tick(): void {
         super.tick()
+        if (this.isAdventurer) {
+            this.move()
+            return
+        }
         if (this.updateRecruitment()) return
+
+        if (this.tavernVisit) {
+            this.updateTavernVisit()
+            return
+        }
+
+        if (this.tryVisitTavern()) return
 
         if (this.profession?.controlsCombat) {
             void this.profession.tick()
@@ -66,6 +98,7 @@ export class HumanActor extends WalkableActor {
     }
 
     public override death() {
+        this.cancelTavernVisit()
         this.cancelRecruitment()
         super.death()
     }
@@ -73,6 +106,7 @@ export class HumanActor extends WalkableActor {
     public orderProfessionFrom(building: BuildingActor) {
         if (!building.canAssignWorker(this) || !building.recruitment) return false
         if (this.recruitmentOrder?.buildingId === building.id) return true
+        this.cancelTavernVisit()
         this.profession?.onMoveOrder?.()
         this.cancelResourceAction()
         this.target = undefined
@@ -158,6 +192,7 @@ export class HumanActor extends WalkableActor {
     }
 
     public clearProfession() {
+        this.cancelTavernVisit()
         this.cancelRecruitment()
         this.cancelPath()
         this.cancelResourceAction()
@@ -171,6 +206,7 @@ export class HumanActor extends WalkableActor {
     }
 
     public setProfession(profession: Profession, savedEquipment?: Equipment) {
+        this.cancelTavernVisit()
         this.cancelRecruitment()
         if (
             this.profession &&
@@ -216,6 +252,7 @@ export class HumanActor extends WalkableActor {
     }
 
     public setTarget(target: Actor) {
+        this.cancelTavernVisit()
         this.cancelRecruitment()
         this.target = target
     }
@@ -247,6 +284,7 @@ export class HumanActor extends WalkableActor {
     }
 
     public orderMoveTo(position: Position | PathStep) {
+        this.cancelTavernVisit()
         this.cancelRecruitment()
         this.cancelResourceAction()
         this.profession?.onMoveOrder?.()
@@ -272,9 +310,12 @@ export class HumanActor extends WalkableActor {
 
         return {
             ...json,
+            name: this.name,
+            isAdventurer: this.isAdventurer,
             equipment: { ...this.equipment },
             profession: this.profession?.toJSON(),
             recruitmentBuildingId: this.recruitmentOrder?.buildingId,
+            morale: this.morale,
             starving: this.starving,
             starvationMs: this.starvationMs,
         }
@@ -282,13 +323,22 @@ export class HumanActor extends WalkableActor {
 
     public fromJSON({
         profession,
+        name,
+        isAdventurer,
         equipment,
         recruitmentBuildingId,
+        morale,
+        tavernVisit,
         starving,
         starvationMs,
         ...json
     }: HumanActorJSON) {
         super.fromJSON(json)
+        this.name = name || this.name
+        this.isAdventurer = !!isAdventurer
+        this.morale = Number.isFinite(morale)
+            ? Math.max(0, Math.min(100, Number(morale)))
+            : 100
         this.starvationMs = Math.max(
             0,
             Number.isFinite(starvationMs) ? starvationMs! : 0,
@@ -314,11 +364,144 @@ export class HumanActor extends WalkableActor {
         this.recruitmentOrder = recruitmentBuildingId
             ? { buildingId: recruitmentBuildingId }
             : undefined
+        this.tavernVisit =
+            !this.profession &&
+            tavernVisit?.tavernId &&
+            Array.isArray(tavernVisit.destination) &&
+            tavernVisit.destination.length === 2
+                ? {
+                      tavernId: tavernVisit.tavernId,
+                      destination: [
+                          Number(tavernVisit.destination[0]),
+                          Number(tavernVisit.destination[1]),
+                      ],
+                  }
+                : undefined
     }
 
     private cancelProfession() {
         if (!this.profession || this.profession.isPristine) return
         this.profession.reset()
+    }
+
+    private cancelTavernVisit() {
+        if (!this.tavernVisit) return
+        this.tavernVisit = undefined
+        this.cancelPath()
+    }
+
+    private hasHigherPriorityTask() {
+        if (this.target || this.recruitmentOrder) return true
+        if (this.profession?.controlsCombat) return true
+        const professionType = this.profession?.type
+        return (
+            professionType === ProfessionType.Builder ||
+            professionType === ProfessionType.Miner ||
+            professionType === ProfessionType.Guardian
+        )
+    }
+
+    private canVisitTavern() {
+        if (this.morale > MORALE_VISIT_MAX) return false
+        if (this.morale < MORALE_PRIORITY_THRESHOLD) {
+            return !this.hasHigherPriorityTask()
+        }
+        // Between the priority and not-required thresholds only idle,
+        // unemployed residents without another task may visit.
+        return !this.profession && !this.target && !this.recruitmentOrder
+    }
+
+    private findTavernForVisit(): TavernActor | undefined {
+        if (!this.canVisitTavern()) return undefined
+        const gold = this.game.getSettlementGold(this.player)
+        if (gold < 1) return undefined
+
+        const taverns = this.game
+            .findActorsByType(ActorType.Tavern)
+            .filter(
+                (actor): actor is TavernActor =>
+                    actor.type === ActorType.Tavern &&
+                    !actor.isDead() &&
+                    actor.player === this.player,
+            )
+            .filter((tavern) => tavern.moraleStock >= 1)
+        if (!taverns.length) return undefined
+
+        return taverns.sort(
+            (a, b) =>
+                distanceBetweenPoints(this.position, a.position) -
+                distanceBetweenPoints(this.position, b.position),
+        )[0]
+    }
+
+    private tryVisitTavern(): boolean {
+        if (!this.canVisitTavern()) return false
+        const tavern = this.findTavernForVisit()
+        if (!tavern) return false
+
+        const destination = tavern.getWorkPosition()
+        if (isSamePosition(this.position, destination)) {
+            this.cancelPath()
+            this.profession?.onMoveOrder?.()
+            tavern.restoreMorale(this)
+            return true
+        }
+
+        const route = this.game.pf.findRoute(
+            this.position,
+            [{ target: tavern, positions: [destination] }],
+            false,
+        )
+        if (!route) return false
+        if (!route.path.length) {
+            if (!isSamePosition(this.position, destination)) return false
+            this.profession?.onMoveOrder?.()
+            tavern.restoreMorale(this)
+            return true
+        }
+
+        this.cancelPath()
+        this.profession?.onMoveOrder?.()
+        this.path = [...route.path]
+        this.tavernVisit = { tavernId: tavern.id, destination }
+        return true
+    }
+
+    private updateTavernVisit() {
+        const visit = this.tavernVisit
+        if (!visit) return
+        const actor = this.game.getActorById(visit.tavernId)
+        if (
+            !actor ||
+            actor.type !== ActorType.Tavern ||
+            actor.isDead() ||
+            actor.player !== this.player
+        ) {
+            this.cancelTavernVisit()
+            return
+        }
+        const tavern = actor as TavernActor
+
+        if (!isSamePosition(this.position, visit.destination)) {
+            if (!this.hasPath()) {
+                const route = this.game.pf.findRoute(
+                    this.position,
+                    [{ target: tavern, positions: [visit.destination] }],
+                    false,
+                )
+                if (!route || !route.path.length) {
+                    this.cancelTavernVisit()
+                    return
+                }
+                this.path = [...route.path]
+            }
+            this.move()
+            if (!isSamePosition(this.position, visit.destination)) return
+        }
+
+        this.cancelPath()
+        this.tavernVisit = undefined
+        tavern.restoreMorale(this)
     }
 
     private walkAround() {
@@ -358,9 +541,13 @@ export class HumanActor extends WalkableActor {
 }
 
 export interface HumanActorJSON extends WalkableActorJSON {
+    name?: string
+    isAdventurer?: boolean
     equipment?: Equipment
     profession?: ProfessionJSON
     recruitmentBuildingId?: string
+    morale?: number
+    tavernVisit?: { tavernId: string; destination: Position }
     starving?: boolean
     starvationMs?: number
 }

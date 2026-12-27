@@ -6,7 +6,6 @@ import { InsideTile, WallTile, WaterTile } from '+game/world/Tile'
 import { addPosition, rotatePositionOnGrind } from '+helpers/math'
 
 import { createStoneMineModel } from './createStoneMineModel'
-import { findNearbyRocks, MINE_ROCK_RANGE } from './stoneDeposit'
 
 const grid: TileCodeGrid = [
     [' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' '],
@@ -89,9 +88,6 @@ export class StoneMineBlueprint implements ActorBlueprint {
         footprint: Position[]
         rotation: number
     }) {
-        const rocks = findNearbyRocks(game, footprint, MINE_ROCK_RANGE)
-        if (!rocks.some(({ tile }) => tile.stoneStock > 0)) return false
-
         const workPosition = this.getWorkPosition(position, rotation)
         const workTile = game.world.hasTile(workPosition)
         if (!workTile?.canWalk) return false

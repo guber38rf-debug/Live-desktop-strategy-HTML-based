@@ -148,7 +148,7 @@ export class BuilderProfession extends Profession {
             : sites
         const occupied = new Set<string>()
         for (const actor of this.game.actors) {
-            if (actor === this.actor || actor.isDead() || !isHumanActor(actor)) continue
+            if (actor === this.actor || actor.isDead() || !isHumanActor(actor) || actor.isAdventurer) continue
             const profession = actor.profession
             if (profession instanceof BuilderProfession && profession.job?.work) {
                 occupied.add(profession.job.work.position.join(','))

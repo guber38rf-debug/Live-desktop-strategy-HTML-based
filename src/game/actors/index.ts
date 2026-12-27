@@ -36,6 +36,10 @@ import { ClockTowerActor } from './buildings/clockTower/ClockTowerActor'
 import { ClockTowerRenderer } from './buildings/clockTower/ClockTowerRenderer'
 import { VegetableGardenActor } from './buildings/vegetableGarden/VegetableGardenActor'
 import { VegetableGardenRenderer } from './buildings/vegetableGarden/VegetableGardenRenderer'
+import { TavernActor } from './buildings/tavern/TavernActor'
+import { TavernRenderer } from './buildings/tavern/TavernRenderer'
+import { MageTowerActor } from './buildings/mageTower/MageTowerActor'
+import { MageTowerRenderer } from './buildings/mageTower/MageTowerRenderer'
 import { StakewallActor } from './buildings/stakewall/StakewallActor'
 import { StakewallRenderer } from './buildings/stakewall/StakewallRenderer'
 import { StoneGateActor, StoneGateRenderer } from './buildings/stoneGate/StoneGateActor'
@@ -76,6 +80,8 @@ export const actorRenderers = [
     ClockTowerRenderer,
     TraderRenderer,
     VegetableGardenRenderer,
+    TavernRenderer,
+    MageTowerRenderer,
     BarracksRenderer,
     StakewallRenderer,
     StoneWallRenderer,
@@ -129,6 +135,14 @@ export const actorByType: Record<
     [ActorType.VegetableGarden]: {
         actorClass: VegetableGardenActor,
         blueprint: buildingBlueprints[ActorType.VegetableGarden],
+    },
+    [ActorType.Tavern]: {
+        actorClass: TavernActor,
+        blueprint: buildingBlueprints[ActorType.Tavern],
+    },
+    [ActorType.MageTower]: {
+        actorClass: MageTowerActor,
+        blueprint: buildingBlueprints[ActorType.MageTower],
     },
     [ActorType.WoodCamp]: {
         actorClass: WoodCampActor,

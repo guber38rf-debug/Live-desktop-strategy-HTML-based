@@ -38,6 +38,7 @@ export class ConstructionSiteActor extends BuildingActor {
     public canAssignWorker(actor: Actor): actor is HumanActor {
         return (
             isHumanActor(actor) &&
+            !actor.isAdventurer &&
             actor.player === this.player &&
             !actor.isDead() &&
             this.game.getActorById(this.id) === this

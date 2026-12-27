@@ -39,6 +39,9 @@ export const { config, resetConfig, saveConfig } = createConfig({
         shadowResolution: select('1024', ['512', '1024', '1280', '2048', '4096']),
         sunShadowUpdate: select('smooth', ['smooth', 'crossfade', 'step-1s', 'step-4s']),
         occlusionDither: false,
+        treeWaving: true,
+        terrainGrass: true,
+        terrainDecorations: true,
         light: true,
         diagonals: 'random' as Diagonals,
     },
@@ -78,6 +81,10 @@ export const { config, resetConfig, saveConfig } = createConfig({
     },
 
     guildhall: {
+        hp: 1000,
+    },
+
+    tavern: {
         hp: 1000,
     },
 

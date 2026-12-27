@@ -118,6 +118,9 @@ const words: Record<string, string> = {
     'shadowResolution': 'Разрешение теней',
     'sunShadowUpdate': 'Обновление теней солнца',
     'occlusionDither': 'Сглаживание перекрытий',
+    'treeWaving': 'Колыхание деревьев',
+    'terrainGrass': 'Трава на местности',
+    'terrainDecorations': 'Декоративные растения',
     'light': 'Освещение',
     'diagonals': 'Диагонали',
     'postprocessingEnabled': 'Включить постобработку',
@@ -170,6 +173,8 @@ const actors: Record<string, string> = {
     [ActorType.FishingHut]: 'Рыбацкая хижина',
     [ActorType.StoneMine]: 'Каменная шахта',
     [ActorType.VegetableGarden]: 'Огород',
+    [ActorType.Tavern]: 'Таверна',
+    [ActorType.MageTower]: 'Башня мага',
     [ActorType.TimberSpiralStairs]: 'Деревянная винтовая лестница',
     [ActorType.StoneGalleryStairs]: 'Каменная лестница',
     [ActorType.ConstructionSite]: 'Стройплощадка',
@@ -192,6 +197,8 @@ const professions: Record<string, string> = {
     [ProfessionType.Fishing]: 'Рыбак',
     [ProfessionType.Miner]: 'Шахтёр',
     [ProfessionType.Farmer]: 'Фермер',
+    [ProfessionType.Innkeeper]: 'Трактирщик',
+    [ProfessionType.Mage]: 'Маг',
 }
 
 export const t = (value: string): string => words[value] ?? value

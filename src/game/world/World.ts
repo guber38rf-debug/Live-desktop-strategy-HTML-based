@@ -8,12 +8,16 @@ import { type TileGrid, type TileJSON, TileType } from './types'
 import { MAX_PAINTED_WATER_DEPTH, type TerrainWaterEdit, type WaterRegion } from './water'
 import { FishingGrounds, type FishingGroundsJSON } from './FishingGrounds'
 
+/** Axis-aligned rectangle of the guaranteed flat settlement platform (inclusive bounds). */
+export type PlatformRect = { left: number; top: number; right: number; bottom: number }
+
 export interface WordJSON {
     tiles: TileJSON[][]
     waterRegions?: WaterRegion[]
     terrainWater?: TerrainWaterEdit[]
     seed?: number
     fishStocks?: FishingGroundsJSON
+    platform?: PlatformRect
 }
 
 // Covers the shelf footprint, shifted copies of cliff faces, and their approaches.
@@ -48,6 +52,7 @@ export class World {
         public readonly seed?: number,
         terrainWater: TerrainWaterEdit[] = [],
         fishStocks?: FishingGroundsJSON,
+        public platform?: PlatformRect,
     ) {
         this.fishing = new FishingGrounds(fishStocks)
         const width = tiles[0]?.length ?? 0
@@ -172,12 +177,13 @@ export class World {
                 : undefined,
             seed: this.seed,
             fishStocks: this.fishing.toJSON(),
+            platform: this.platform,
         }
     }
 
     static fromJSON(json: WordJSON) {
         const tiles = json.tiles.map((row) => row.map(getTileByJSON))
-        return new World(tiles, json.waterRegions, json.seed, json.terrainWater, json.fishStocks)
+        return new World(tiles, json.waterRegions, json.seed, json.terrainWater, json.fishStocks, json.platform)
     }
 
     private setTileAt([x, y]: Position, tile: Tile) {

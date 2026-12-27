@@ -5,6 +5,7 @@ import { riverDatum } from './riverRouting'
 import { prepareRockPlacement, type RockSize } from './rockPlacement'
 import { createTerrainNoise, mix, smooth } from './terrainNoise'
 import { createTerrainRegions } from './terrainRegions'
+import { createSettlementPlatform, SETTLEMENT_PLATFORM_HALF } from './createSettlementPlatform'
 import { ForestTile, MeadowTile, RockTile, SandTile, StepTile, WaterTile } from './Tile'
 import { type TileGrid, TileType } from './types'
 import { World } from './World'
@@ -109,7 +110,19 @@ export function generateWorld(seed = DEFAULT_WORLD_SEED, chunkY = 0) {
         })
     })
     placeRockFormations(tiles, seed, offsetY)
-    return new World(tiles, regions, seed)
+
+    // Guarantee a large flat, dry, walkable buildable platform for the full
+    // level-4 settlement at the map centre (where the Guildhall spawns).
+    const centerX = Math.floor(WIDTH / 2)
+    const centerY = Math.floor(HEIGHT / 2)
+    const platform = createSettlementPlatform(tiles, {
+        centerX,
+        centerY,
+        half: SETTLEMENT_PLATFORM_HALF,
+        waterRegions: regions,
+    })
+
+    return new World(tiles, regions, seed, undefined, undefined, platform)
 }
 
 function placeRockFormations(tiles: TileGrid, seed: number, offsetY: number) {

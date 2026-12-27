@@ -1,12 +1,16 @@
-import { WalkableActor } from '+game/core/WalkableActor'
+import { FishingHutActor } from '+game/actors/buildings/fishingHut/FishingHutActor'
+import { WalkableActor, type WalkableActorJSON } from '+game/core/WalkableActor'
+import { type Game } from '+game/Game'
+import { type Player } from '+game/player/types'
+import { ActorType, type Path, type Position } from '+game/types'
+import { isSamePosition } from '+helpers/math'
+
 import { type GuildhallActor } from './GuildhallActor'
-import { ActorType, type Position } from '+game/types'
-import { distanceBetweenPoints } from '+helpers/math'
 
 /** Maximum resource units a single trader can carry. */
 export const TRADER_CAPACITY = 40
 
-/** Exchange rates: units of resource per 1 gold. */
+/** Gold paid per unit of each resource. */
 export const TRADE_RATES = {
     vegetables: 10,
     meat: 5,
@@ -14,6 +18,125 @@ export const TRADE_RATES = {
 } as const
 
 export type TraderState = 'travelingToHall' | 'trading' | 'leaving' | 'done'
+
+const PATH_RETRY_TICKS = 2
+
+/**
+ * The eight map-edge positions used for trader spawns and returns.
+ * Coordinates use the same order at every map size so blocked edges can
+ * simply be skipped while probing a round trip.
+ */
+export function getTraderEdgePositions(width: number, height: number): Position[] {
+    const bottom = height - 4
+    const leftQuarter = Math.floor(width / 4)
+    const rightQuarter = Math.floor((3 * width) / 4)
+    const positions: Position[] = [
+        [3, 3],
+        [width - 4, 3],
+        [3, bottom],
+        [width - 4, bottom],
+        [leftQuarter, 3],
+        [rightQuarter, 3],
+        [leftQuarter, bottom],
+        [rightQuarter, bottom],
+    ]
+
+    const seen = new Set<string>()
+    return positions.filter((position) => {
+        const key = position.join(',')
+        if (seen.has(key)) return false
+        seen.add(key)
+        return true
+    })
+}
+
+function uniqueWalkablePositions(
+    game: Game,
+    positions: Position[],
+): Position[] {
+    const seen = new Set<string>()
+    return positions.filter((position) => {
+        const key = position.join(',')
+        if (seen.has(key)) return false
+        seen.add(key)
+        return game.pf.canStandOnGround(position)
+    })
+}
+
+/** Walkable delivery positions directly outside the Guildhall. */
+export function getHallDeliveryPositions(
+    game: Game,
+    hall: GuildhallActor,
+): Position[] {
+    return uniqueWalkablePositions(game, hall.getDeliveryPositions())
+}
+
+/** Any walkable position next to the Guildhall walls. */
+export function getHallWorkSpotPositions(
+    game: Game,
+    hall: GuildhallActor,
+): Position[] {
+    return uniqueWalkablePositions(
+        game,
+        game
+            .getBuildingWorkSpots(hall.blueprint, hall.position, hall.rotation)
+            .map(({ position }) => position),
+    )
+}
+
+/** Walkable positions from which a trader can trade with the Guildhall. */
+export function getHallApproachPositions(
+    game: Game,
+    hall: GuildhallActor,
+): Position[] {
+    return uniqueWalkablePositions(game, [
+        ...hall.getDeliveryPositions(),
+        ...game
+            .getBuildingWorkSpots(hall.blueprint, hall.position, hall.rotation)
+            .map(({ position }) => position),
+    ])
+}
+
+export interface TraderRoute {
+    target: Position
+    path: Path
+}
+
+/**
+ * Find the preferred route from a point to the Guildhall.
+ * Delivery spots are tried before generic wall approaches so traders stop
+ * outside the building instead of walking into interior work spots.
+ */
+export function findHallRoute(
+    game: Game,
+    hall: GuildhallActor,
+    start: Position,
+    preferred?: Position,
+): TraderRoute | undefined {
+    game.pf.update()
+
+    const findTo = (positions: Position[]) => {
+        if (!positions.length) return undefined
+        return game.pf.findRoute(
+            start,
+            positions.map((position) => ({
+                target: position,
+                positions: [position],
+            })),
+            false,
+        )
+    }
+
+    if (preferred && game.pf.canStandOnGround(preferred)) {
+        const route = findTo([preferred])
+        if (route) return route
+    }
+
+    return (
+        findTo(getHallDeliveryPositions(game, hall)) ??
+        findTo(getHallWorkSpotPositions(game, hall))
+    )
+}
 
 export class TraderActor extends WalkableActor {
     public type = ActorType.Trader
@@ -23,14 +146,29 @@ export class TraderActor extends WalkableActor {
     /** Guildhall the trader is visiting. */
     public targetHall?: GuildhallActor
 
+    /** Edge position the trader originally spawned at and returns to. */
+    public spawnPosition: Position
+
     /** Edge position the trader walks to after trading before despawning. */
     public exitPosition?: Position
+
+    /** Hall approach position selected for the current trip. */
+    public hallApproach?: Position
 
     /** Resources carried by this trader, keyed by resource kind. */
     public carried: Record<string, number> = {
         meat: 0,
         fish: 0,
         vegetables: 0,
+    }
+
+    private targetHallId?: string
+    private retryTicks = 0
+
+    constructor(game: Game, player: Player, position: Position = [0, 0]) {
+        super(game, player, position)
+        this.spawnPosition = [position[0], position[1]]
+        this.exitPosition = [position[0], position[1]]
     }
 
     public override tick(): void {
@@ -45,114 +183,247 @@ export class TraderActor extends WalkableActor {
         }
     }
 
-    private handleTravelingToHall(): void {
-        this.move()
-        if (this.hasPath() || this.isFindingPath) return
+    private resolveTargetHall(): GuildhallActor | undefined {
+        if (this.targetHall) {
+            if (
+                !this.targetHall.isDead() &&
+                this.game.getActorById(this.targetHall.id) === this.targetHall
+            ) {
+                return this.targetHall
+            }
+            this.targetHall = undefined
+        }
 
-        const hall = this.targetHall
+        if (!this.targetHallId) return undefined
+
+        const hall = this.game.getActorById(this.targetHallId)
+        if (hall?.type !== ActorType.Guildhall || hall.isDead()) return undefined
+
+        this.targetHall = hall as GuildhallActor
+        return this.targetHall
+    }
+
+    private arrivedAtHall(hall: GuildhallActor): boolean {
+        if (
+            this.hallApproach &&
+            isSamePosition(this.position, this.hallApproach)
+        ) {
+            return true
+        }
+
+        return getHallApproachPositions(this.game, hall).some((position) =>
+            isSamePosition(this.position, position),
+        )
+    }
+
+    private handleTravelingToHall(): void {
+        const hall = this.resolveTargetHall()
         if (!hall) {
-            this.state = 'done'
-            this.game.removeActor(this)
+            this.beginLeaving()
             return
         }
 
-        const dist = distanceBetweenPoints(this.position, hall.position)
-        if (dist <= 6) {
-            this.beginTrading(hall)
-        } else {
-            void this.game.pf
-                .findMovementPath(
-                    this.standingPosition,
-                    { x: hall.position[0], y: hall.position[1] },
-                )
-                .then((path) => {
-                    if (path) this.path = path
-                })
+        if (this.hasPath()) {
+            this.move()
+            if (this.hasPath()) return
         }
+
+        if (this.arrivedAtHall(hall)) {
+            this.beginTrading(hall)
+            return
+        }
+
+        if (this.retryTicks > 0) {
+            this.retryTicks--
+            return
+        }
+
+        const route = findHallRoute(
+            this.game,
+            hall,
+            this.position,
+            this.hallApproach,
+        )
+        if (!route) {
+            this.retryTicks = PATH_RETRY_TICKS
+            return
+        }
+
+        this.hallApproach = [route.target[0], route.target[1]]
+        if (isSamePosition(this.position, route.target)) {
+            this.beginTrading(hall)
+            return
+        }
+
+        this.path = route.path
+        if (!this.path.length) this.retryTicks = PATH_RETRY_TICKS
+    }
+
+    private beginLeaving(): void {
+        this.state = 'leaving'
+        this.cancelPath()
+        this.exitPosition = [this.spawnPosition[0], this.spawnPosition[1]]
+        this.retryTicks = 0
     }
 
     private beginTrading(hall: GuildhallActor): void {
         this.state = 'trading'
         this.targetHall = hall
-        this.path = []
+        this.cancelPath()
         this.performTrade(hall)
     }
 
     private performTrade(hall: GuildhallActor): void {
         let remainingCapacity = TRADER_CAPACITY
+        this.carried.meat = 0
+        this.carried.vegetables = 0
+        this.carried.fish = 0
 
-        const kinds: (keyof typeof this.carried)[] = ['meat', 'vegetables', 'fish']
+        const fishHuts = this.game.actors.filter(
+            (actor): actor is FishingHutActor =>
+                actor instanceof FishingHutActor &&
+                actor.player === hall.player &&
+                !actor.isDead(),
+        )
+
+        const kinds = ['meat', 'vegetables', 'fish'] as const
+
         for (const kind of kinds) {
             if (remainingCapacity <= 0) break
+
             const available =
                 kind === 'meat'
                     ? hall.meatStock
                     : kind === 'vegetables'
                       ? hall.vegetableStock
-                      : 0
-            const take = Math.min(Math.floor(available), remainingCapacity)
-            if (take <= 0) continue
+                      : fishHuts.reduce((sum, hut) => sum + hut.fishStock, 0)
 
-            this.carried[kind] = take
-            remainingCapacity -= take
+            const requested = Math.min(
+                Number.isFinite(available)
+                    ? Math.max(0, Math.floor(available))
+                    : 0,
+                remainingCapacity,
+            )
+            if (requested <= 0) continue
 
-            if (kind === 'meat') hall.withdrawMeat(take)
-            else if (kind === 'vegetables') hall.withdrawVegetables(take)
+            let withdrawn = 0
+
+            if (kind === 'meat') {
+                withdrawn = hall.withdrawMeat(requested)
+            } else if (kind === 'vegetables') {
+                withdrawn = hall.withdrawVegetables(requested)
+            } else {
+                let remaining = requested
+                for (const hut of fishHuts) {
+                    if (remaining <= 0) break
+                    const amount = hut.withdrawFish(remaining)
+                    withdrawn += amount
+                    remaining -= amount
+                }
+            }
+
+            this.carried[kind] = withdrawn
+            remainingCapacity -= withdrawn
         }
 
         const gold =
-            Math.floor((this.carried.meat ?? 0) / TRADE_RATES.meat) +
-            Math.floor((this.carried.vegetables ?? 0) / TRADE_RATES.vegetables) +
-            Math.floor((this.carried.fish ?? 0) / TRADE_RATES.fish)
+            (this.carried.meat ?? 0) * TRADE_RATES.meat +
+            (this.carried.vegetables ?? 0) * TRADE_RATES.vegetables +
+            (this.carried.fish ?? 0) * TRADE_RATES.fish
 
-        if (gold > 0) hall.depositGold(gold)
+        if (gold > 0) hall.depositGold(Math.floor(gold))
 
-        this.exitPosition = this.pickExitPosition()
+        this.exitPosition = [this.spawnPosition[0], this.spawnPosition[1]]
         this.state = 'leaving'
-    }
-
-    private pickExitPosition(): Position | undefined {
-        const [width, height] = this.game.world.getSize()
-        const candidates: Position[] = [
-            [3, 3],
-            [width - 4, 3],
-            [3, height - 4],
-            [width - 4, height - 4],
-            [Math.floor(width / 4), 3],
-            [Math.floor((3 * width) / 4), 3],
-            [Math.floor(width / 4), height - 4],
-            [Math.floor((3 * width) / 4), height - 4],
-        ]
-
-        for (const pos of candidates) {
-            if (this.game.pf.canStandOnGround(pos)) return pos
-        }
-        return undefined
+        this.retryTicks = 0
     }
 
     private handleLeaving(): void {
-        if (!this.exitPosition) {
-            this.state = 'done'
-            this.game.removeActor(this)
+        const exit = this.exitPosition ?? this.spawnPosition
+        this.exitPosition = exit
+
+        if (this.hasPath()) {
+            this.move()
+            if (this.hasPath()) return
+        }
+
+        if (isSamePosition(this.position, exit)) {
+            this.finish()
             return
         }
 
-        if (distanceBetweenPoints(this.position, this.exitPosition) <= 1.5) {
-            this.state = 'done'
-            this.game.removeActor(this)
+        if (this.retryTicks > 0) {
+            this.retryTicks--
             return
         }
 
-        this.move()
-        if (this.hasPath() || this.isFindingPath) return
+        this.game.pf.update()
+        const route = this.game.pf.findRoute(this.position, [
+            { target: exit, positions: [exit] },
+        ])
+        if (!route) {
+            this.retryTicks = PATH_RETRY_TICKS
+            return
+        }
 
-        void this.game.pf
-            .findMovementPath(
-                this.standingPosition,
-                { x: this.exitPosition[0], y: this.exitPosition[1] },
-            )
-            .then((path) => {
-                if (path) this.path = path
-            })
+        this.path = route.path
+        if (!this.path.length) {
+            if (isSamePosition(this.position, exit)) this.finish()
+            else this.retryTicks = PATH_RETRY_TICKS
+        }
     }
+
+    private finish(): void {
+        this.state = 'done'
+        this.cancelPath()
+        this.game.removeActor(this)
+    }
+
+    public override toJSON(): TraderActorJSON {
+        return {
+            ...super.toJSON(),
+            spawnPosition: [...this.spawnPosition] as Position,
+            exitPosition: this.exitPosition
+                ? ([...this.exitPosition] as Position)
+                : undefined,
+            state: this.state,
+            carried: { ...this.carried },
+            hallApproach: this.hallApproach
+                ? ([...this.hallApproach] as Position)
+                : undefined,
+            targetHallId: this.targetHall?.id ?? this.targetHallId,
+        }
+    }
+
+    public override fromJSON(json: TraderActorJSON) {
+        super.fromJSON(json)
+        this.spawnPosition = json.spawnPosition
+            ? ([...json.spawnPosition] as Position)
+            : ([this.position[0], this.position[1]] as Position)
+        this.exitPosition = json.exitPosition
+            ? ([...json.exitPosition] as Position)
+            : undefined
+        this.state = json.state ?? 'travelingToHall'
+        this.carried = {
+            meat: json.carried?.meat ?? 0,
+            vegetables: json.carried?.vegetables ?? 0,
+            fish: json.carried?.fish ?? 0,
+        }
+        this.hallApproach = json.hallApproach
+            ? ([...json.hallApproach] as Position)
+            : undefined
+        this.targetHallId = json.targetHallId
+        if (this.state === 'leaving' && !this.exitPosition) {
+            this.exitPosition = [this.spawnPosition[0], this.spawnPosition[1]]
+        }
+    }
+}
+
+interface TraderActorJSON extends WalkableActorJSON {
+    spawnPosition?: Position
+    exitPosition?: Position
+    state?: TraderState
+    carried?: Record<string, number>
+    hallApproach?: Position
+    targetHallId?: string
 }

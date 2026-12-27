@@ -4,6 +4,7 @@ import { StoneMineActor } from '+game/actors/buildings/stoneMine/StoneMineActor'
 import { hasWoodStorage, isGuildhallActor, isHunterHutActor } from '+game/actors/helpers'
 import { Game, type GameJSON } from '+game/Game'
 import { SettlementAI } from '+game/ai/SettlementAI'
+import { QuestManager } from '+game/quests/QuestManager'
 import { HumanPlayer } from '+game/player/HumanPlayer'
 import type { ControlHints } from '+game/player/interaction/ControlHints'
 import { InteractionsManager } from '+game/player/interaction/InteractionsManager'
@@ -22,6 +23,7 @@ import { Tabs } from '+ui/components/tabs/Tabs'
 import { useLocalStorage } from '+ui/hooks/useLocalStorage'
 import { ConfigForm } from '+ui/modules/config/ConfigForm'
 import { GameClock } from '+ui/modules/config/GameClock'
+import { ExpeditionJournal } from '+ui/modules/quests/ExpeditionJournal'
 import { SelectedList } from '+ui/modules/selected/SelectedList'
 import { SpawnList } from '+ui/modules/spawn/SpawnList'
 import { TerrainEditor } from '+ui/modules/terrain/TerrainEditor'
@@ -30,6 +32,7 @@ import { TerrainSeed } from '+ui/modules/terrain/TerrainSeed'
 import {
     Beef,
     ChevronRight,
+    Coins,
     Cog,
     FilePlus,
     Fish,
@@ -129,6 +132,7 @@ function App() {
         let cancelled = false
         let interactions: InteractionsManager | undefined
         const settlementAI = isShowcase ? undefined : new SettlementAI(game, humanPlayer)
+        const questManager = isShowcase ? undefined : new QuestManager(game)
         setRenderer(undefined)
         setRendererFailed(false)
         setStarted(false)
@@ -176,6 +180,7 @@ function App() {
         return () => {
             cancelled = true
             interactionsRef.current = undefined
+            questManager?.destroy()
             settlementAI?.destroy()
             if (gameWindow.game === game) delete gameWindow.game
             game.emitter.off('started', started)
@@ -216,6 +221,7 @@ function App() {
                     onOpenMenu={() => setGameMenuOpen(true)}
                 />
             )}
+            {!isShowcase && <ExpeditionJournal game={game} />}
             {!isShowcase && !gameMenuOpen && (
                 <div className="game-selection-hud">
                     <SelectedList
@@ -406,6 +412,7 @@ const SettlementStatus = ({
                     'meatStockChanged',
                     'fishStockChanged',
                     'vegetableStockChanged',
+                    'goldStockChanged',
                 ],
                 refresh,
             ),
@@ -472,6 +479,17 @@ const SettlementStatus = ({
                 total +
                 (isGuildhallActor(actor) && actor.player === humanPlayer
                     ? actor.vegetableStock
+                    : 0),
+            0,
+        ),
+    )
+
+    const gold = useSyncExternalStore(subscribe, () =>
+        game.actors.reduce(
+            (total, actor) =>
+                total +
+                (isGuildhallActor(actor) && actor.player === humanPlayer
+                    ? actor.goldStock
                     : 0),
             0,
         ),
@@ -572,6 +590,13 @@ const SettlementStatus = ({
                 </span>
                 <span className="max-[540px]:sr-only">Овощи:</span>
                 <strong className="font-semibold text-game-gold">{vegetables}</strong>
+            </span>
+            <span className="inline-flex items-center gap-2">
+                <span className="inline-flex text-game-gold">
+                    <Coins size={16} aria-hidden="true" />
+                </span>
+                <span className="max-[540px]:sr-only">Золото:</span>
+                <strong className="font-semibold text-game-gold">{gold}</strong>
             </span>
             <Button
                 className="pointer-events-auto ml-1 rounded-full p-1.5"

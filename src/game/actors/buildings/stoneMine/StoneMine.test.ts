@@ -45,46 +45,36 @@ function tickUntil(game: Game, done: () => boolean, limit = 500) {
     expect(done()).toBe(true)
 }
 
-test('builds a stone mine only next to a suitable rock and on valid ground', () => {
-    const farTiles = createTiles()
-    const player = new HumanPlayer()
-    const farGame = new Game(new World(farTiles), [player])
-    const farBuilder = farGame.spawnActor(HumanActor, player, [16, 22])!
+test('builds a stone mine without nearby rocks but rejects water', () => {
+    const dryTiles = createTiles()
+    const dryPlayer = new HumanPlayer()
+    const dryGame = new Game(new World(dryTiles), [dryPlayer])
+    const dryBuilder = dryGame.spawnActor(HumanActor, dryPlayer, [16, 22])!
     expect(
-        farGame.placeConstructionSites(
-            farBuilder,
-            ActorType.StoneMine,
-            [{ position: [16, 16] }],
-            0,
-        ),
-    ).toBe(false)
-    expect(
-        farGame.spawnActor(StoneMineActor, player, [16, 16]),
-    ).toBeUndefined()
-
-    const nearTiles = createTiles()
-    putRock(nearTiles, [22, 16])
-    const nearGame = new Game(new World(nearTiles), [player])
-    const nearBuilder = nearGame.spawnActor(HumanActor, player, [16, 22])!
-    expect(
-        nearGame.placeConstructionSites(
-            nearBuilder,
+        dryGame.placeConstructionSites(
+            dryBuilder,
             ActorType.StoneMine,
             [{ position: [16, 16] }],
             0,
         ),
     ).toBe(true)
-    const site = nearGame.findActorsByType(
+    const site = dryGame.findActorsByType(
         ActorType.ConstructionSite,
     )[0] as ConstructionSiteActor
     expect(site.buildingType).toBe(ActorType.StoneMine)
 
-    const wetTiles = createTiles()
-    putRock(wetTiles, [22, 16])
-    wetTiles[17]![17] = new WaterTile()
-    const wetGame = new Game(new World(wetTiles), [player])
+    const directPlayer = new HumanPlayer()
+    const directGame = new Game(new World(createTiles()), [directPlayer])
     expect(
-        wetGame.spawnActor(StoneMineActor, player, [16, 16]),
+        directGame.spawnActor(StoneMineActor, directPlayer, [16, 16]),
+    ).toBeDefined()
+
+    const wetTiles = createTiles()
+    wetTiles[17]![17] = new WaterTile()
+    const wetPlayer = new HumanPlayer()
+    const wetGame = new Game(new World(wetTiles), [wetPlayer])
+    expect(
+        wetGame.spawnActor(StoneMineActor, wetPlayer, [16, 16]),
     ).toBeUndefined()
 })
 

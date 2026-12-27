@@ -128,6 +128,7 @@ export class GuildhallActor extends WoodStorageBuilding {
         return (
             !this.isDead() &&
             isHumanActor(actor) &&
+            !actor.isAdventurer &&
             actor.player === this.player &&
             !actor.isDead() &&
             actor.profession instanceof WoodcutterProfession
