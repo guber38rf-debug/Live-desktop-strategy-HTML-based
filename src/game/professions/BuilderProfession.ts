@@ -39,6 +39,16 @@ export class BuilderProfession extends Profession {
         if (!this.job?.site) this.cancelJob()
     }
 
+    /** Immediately prioritize one construction site and discard stale orders. */
+    public forceSite(site: ConstructionSiteActor) {
+        this.actor.target = undefined
+        this.actor.cancelPath()
+        this.cancelJob()
+        this.queue = [site.id]
+        this.activeSiteId = site.id
+        this.retryIn = 0
+    }
+
     public removeSite(siteId: string) {
         this.queue = this.queue.filter((id) => id !== siteId)
         if (this.activeSiteId === siteId) this.activeSiteId = undefined
