@@ -11,8 +11,6 @@ import { WitchPyreActor } from '+game/actors/special/WitchPyreActor'
 import type { SettlementAI } from '+game/ai/SettlementAI'
 
 const GAME_DAY_MS = 2_880_000
-const MIN_EVENT_GAP = GAME_DAY_MS * 2
-const EVENT_GAP_RANGE = GAME_DAY_MS * 3
 
 type ResourceStock = {
     name: string
@@ -31,8 +29,10 @@ export class RandomEventManager {
     ) {
         game.randomEventState ??= {
             elapsedGameMs: 0,
-            nextEventGameMs: GAME_DAY_MS * 2,
+            nextEventGameMs: GAME_DAY_MS,
         }
+        const state = game.randomEventState
+        state.nextEventGameMs = (Math.floor(state.elapsedGameMs / GAME_DAY_MS) + 1) * GAME_DAY_MS
         game.emitter.on('tick', this.onTick)
     }
 
@@ -69,21 +69,30 @@ export class RandomEventManager {
         }
 
         if (state.elapsedGameMs < state.nextEventGameMs) return
-        state.nextEventGameMs = state.elapsedGameMs + MIN_EVENT_GAP + Math.random() * EVENT_GAP_RANGE
+        state.nextEventGameMs += GAME_DAY_MS
         this.triggerRandomEvent()
     }
 
     private triggerRandomEvent() {
-        const events = [
-            () => this.ancientRuins(),
-            () => this.missingResident(),
-            () => this.refugeeArrives(),
-            () => this.thievesArrive(),
-            () => this.witchArrives(),
-            () => this.disaster(),
-            () => this.attackWarning(),
+        const events: Array<{ weight: number; run: () => void }> = [
+            { weight: 20, run: () => this.ancientRuins() },
+            { weight: 15, run: () => this.refugeeArrives() },
+            { weight: 15, run: () => this.missingResident() },
+            { weight: 15, run: () => this.thievesArrive() },
+            { weight: 12, run: () => this.fire() },
+            { weight: 10, run: () => this.epidemic() },
+            { weight: 8, run: () => this.witchArrives() },
+            { weight: 5, run: () => this.attackWarning() },
         ]
-        events[Math.floor(Math.random() * events.length)]?.()
+        const roll = Math.random() * 100
+        let threshold = 0
+        for (const event of events) {
+            threshold += event.weight
+            if (roll < threshold) {
+                event.run()
+                return
+            }
+        }
     }
 
     private notify(message: string) {
@@ -222,8 +231,7 @@ export class RandomEventManager {
         this.notify('Жители раскрыли попытку убийства. Ведьма схвачена. ИИ готовит костёр за 15 дерева.')
     }
 
-    private disaster() {
-        const residents = this.residents()
+    private fire() {
         const buildings = this.game.actors.filter(
             actor => actor.player === this.player &&
                 actor.type !== ActorType.Gallows &&
@@ -231,12 +239,6 @@ export class RandomEventManager {
                 actor.type !== ActorType.Human &&
                 !actor.isDead(),
         )
-        if (Math.random() < 0.5 && residents.length) {
-            const victim = residents[Math.floor(Math.random() * residents.length)]!
-            victim.death()
-            this.notify(`В поселении началась эпидемия. Житель ${victim.name} умер.`)
-            return
-        }
         const building = buildings[Math.floor(Math.random() * buildings.length)]
         if (building) {
             building.hit(25)
@@ -244,6 +246,17 @@ export class RandomEventManager {
         } else {
             this.notify('В окрестностях замечен пожар, но поселение не пострадало.')
         }
+    }
+
+    private epidemic() {
+        const residents = this.residents()
+        if (!residents.length) {
+            this.notify('В поселении обнаружены признаки эпидемии, но жителей удалось уберечь.')
+            return
+        }
+        const victim = residents[Math.floor(Math.random() * residents.length)]!
+        victim.death()
+        this.notify(`В поселении началась эпидемия. Житель ${victim.name} умер.`)
     }
 
 
