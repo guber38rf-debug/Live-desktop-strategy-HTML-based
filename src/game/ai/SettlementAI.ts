@@ -60,17 +60,21 @@ const LEVEL_GOALS: SettlementGoals[] = [
 const BUILD_ORDER: {
     type: ConstructionType | ActorType.ClockTower
     key?: keyof SettlementGoals
+    limit?: number
 }[] = [
     { type: ActorType.WoodCamp, key: 'woodCamps' },
     { type: ActorType.HunterHut, key: 'hunterHuts' },
     { type: ActorType.FishingHut, key: 'fishingHuts' },
-    { type: ActorType.House, key: 'houses' },
+    { type: ActorType.House, key: 'houses', limit: 1 },
     { type: ActorType.VegetableGarden, key: 'vegetableGardens' },
+    // Stone is required for the chapel/clock tower and mage tower.
     { type: ActorType.StoneMine, key: 'stoneMines' },
     { type: ActorType.Tavern, key: 'taverns' },
+    { type: ActorType.House, key: 'houses', limit: 2 },
     { type: ActorType.ClockTower },
     { type: ActorType.MageTower },
     { type: ActorType.Barracks, key: 'barracks' },
+    { type: ActorType.House, key: 'houses' },
 ]
 
 /**
@@ -147,10 +151,6 @@ export class SettlementAI {
 
         this.assignWorkers(humans, guildhall)
 
-        // Construction sites are already tracked in each builder's queue.
-        // Do not freeze the whole settlement while one site is unfinished:
-        // the AI can enqueue the next required building and builders will
-        // choose reachable sites from their shared queues.
         this.currentLevel = Math.max(
             this.currentLevel,
             this.game.settlementLevel,
@@ -158,10 +158,30 @@ export class SettlementAI {
         )
         this.game.setSettlementLevel(this.currentLevel)
 
+        // Work through one construction stage at a time. Re-issue the normal
+        // assignment each AI cycle so a lost builder queue cannot leave a
+        // foundation waiting forever.
+        const builders = humans.filter(
+            (human) => human.profession instanceof BuilderProfession && !human.isDead(),
+        )
+        const activeSites = this.game.actors.filter(
+            (actor): actor is ConstructionSiteActor =>
+                actor instanceof ConstructionSiteActor &&
+                actor.player === this.owner &&
+                !actor.isDead(),
+        )
+        if (activeSites.length) {
+            const builder = builders[0]
+            if (builder) {
+                for (const site of activeSites) site.assign(builder)
+            }
+            return
+        }
+
         const goals = LEVEL_GOALS[this.currentLevel - 1]!
 
-        for (const { type, key } of BUILD_ORDER) {
-            if (key && this.countBuildings(type) >= goals[key]) continue
+        for (const { type, key, limit } of BUILD_ORDER) {
+            if (key && this.countBuildings(type) >= Math.min(goals[key], limit ?? goals[key])) continue
 
             if (type === ActorType.FishingHut) {
                 const grounds = this.game.world.getFishingGrounds()
