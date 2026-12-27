@@ -764,6 +764,17 @@ export class SettlementAI {
             }
         }
 
+        // Any villagers left after staffing construction and food/stone jobs
+        // become additional woodcutters. A single woodcutter cannot sustain
+        // the settlement's growing construction demand.
+        while (idle.length) {
+            const human = idle.shift()!
+            const profession = new WoodcutterProfession(this.game, human)
+            profession.setCamp(this.findWoodStorage() ?? guildhall)
+            human.setProfession(profession)
+            woodcutters.push(human)
+        }
+
         const woodStorage = this.findWoodStorage() ?? guildhall
         for (const human of woodcutters) {
             const profession = human.profession
