@@ -51,7 +51,7 @@ test('starts with 50 vegetables and refreshes to exactly 50 at 07:00 each day', 
     expect(garden.harvestVegetables()).toBe(50)
     expect(garden.readyVegetables).toBe(0)
 
-    game.setTimeOfDay(6 * 60 + 59)
+    game.setTimeOfDay(6 * 60 + 58)
     game.tick(REAL_MS_PER_GAME_MINUTE)
     expect(garden.readyVegetables).toBe(0)
 
@@ -72,7 +72,10 @@ test('a farmer harvests the garden and vegetables enter the guildhall only on de
 
     expect(garden.readyVegetables).toBe(50)
     game.tick(1)
-    game.tick(VEGETABLE_GARDEN_HARVEST_WORK_MS)
+    game.tick(VEGETABLE_GARDEN_HARVEST_WORK_MS - 2)
+    expect(farmer.carriedVegetables).toBe(0)
+    expect(garden.readyVegetables).toBe(50)
+    game.tick(1)
 
     let carriedBeforeDelivery = farmer.carriedVegetables === 50
     for (let tick = 0; tick < 400 && hall.vegetableStock === 0; tick++) {
