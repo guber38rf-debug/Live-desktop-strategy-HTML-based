@@ -112,18 +112,17 @@ test('withdraws resources, credits per-unit gold, caps at capacity, and returns 
     expect(trader.spawnPosition).toEqual(spawn)
     expect(trader.exitPosition).toEqual(spawn)
 
-    expect(trader.carried).toEqual({ meat: 10, vegetables: 5, fish: 25 })
+    // Buy only complete price bundles, in meat -> vegetables -> fish order.
+    expect(trader.carried).toEqual({ meat: 10, vegetables: 0, fish: 30 })
     expect(
         Object.values(trader.carried).reduce((sum, amount) => sum + amount, 0),
     ).toBe(TRADER_CAPACITY)
     expect(hall.meatStock).toBe(0)
-    expect(hall.vegetableStock).toBe(0)
+    expect(hall.vegetableStock).toBe(5)
     expect(firstHut.fishStock).toBe(0)
-    expect(secondHut.fishStock).toBe(25)
+    expect(secondHut.fishStock).toBe(20)
     expect(hall.goldStock).toBe(
-        10 * TRADE_RATES.meat +
-            5 * TRADE_RATES.vegetables +
-            25 * TRADE_RATES.fish,
+        10 / TRADE_RATES.meat + 30 / TRADE_RATES.fish,
     )
 
     const save = JSON.parse(JSON.stringify(game.toJSON()))

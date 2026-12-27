@@ -298,12 +298,15 @@ export class TraderActor extends WalkableActor {
                       ? hall.vegetableStock
                       : fishHuts.reduce((sum, hut) => sum + hut.fishStock, 0)
 
-            const requested = Math.min(
-                Number.isFinite(available)
-                    ? Math.max(0, Math.floor(available))
-                    : 0,
-                remainingCapacity,
-            )
+            const rate = TRADE_RATES[kind]
+            const availableUnits = Number.isFinite(available)
+                ? Math.max(0, Math.floor(available))
+                : 0
+            // Resources are purchased only in complete bundles:
+            // 5 meat, 10 vegetables, or 15 fish for each 1 gold.
+            const requested =
+                Math.floor(Math.min(availableUnits, remainingCapacity) / rate) *
+                rate
             if (requested <= 0) continue
 
             let withdrawn = 0
@@ -327,9 +330,9 @@ export class TraderActor extends WalkableActor {
         }
 
         const gold =
-            (this.carried.meat ?? 0) * TRADE_RATES.meat +
-            (this.carried.vegetables ?? 0) * TRADE_RATES.vegetables +
-            (this.carried.fish ?? 0) * TRADE_RATES.fish
+            Math.floor((this.carried.meat ?? 0) / TRADE_RATES.meat) +
+            Math.floor((this.carried.vegetables ?? 0) / TRADE_RATES.vegetables) +
+            Math.floor((this.carried.fish ?? 0) / TRADE_RATES.fish)
 
         if (gold > 0) hall.depositGold(Math.floor(gold))
 
