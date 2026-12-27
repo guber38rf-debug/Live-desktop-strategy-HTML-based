@@ -135,8 +135,6 @@ export const ExpeditionJournal = ({ game }: { game: Game }) => {
         }
     }, [game])
 
-    if (!quest && events.length === 0) return null
-
     const isActive = quest?.status === 'in-progress'
     const isWorking = isActive && quest?.expeditionStage === 'active'
     const remaining = quest ? Math.max(0, quest.durationGameMs - quest.elapsedGameMs) : 0
@@ -148,6 +146,29 @@ export const ExpeditionJournal = ({ game }: { game: Game }) => {
             aria-live="polite"
             className="pointer-events-none fixed right-3 top-1/2 z-10 w-[min(300px,calc(100vw-24px))] -translate-y-1/2 rounded-lg border border-solid border-game-gold/40 bg-black/65 p-3 text-xs leading-snug text-game-text shadow-[0_4px_20px_rgba(0,0,0,0.45)]"
         >
+            <section className={quest ? 'mb-3 border-0 border-b border-solid border-game-gold/40 pb-3' : ''}>
+                <strong className="mb-2 block text-game-gold">Случайные события</strong>
+                {events.length > 0 ? (
+                    <div className="flex flex-col gap-2">
+                        {events.map(event => (
+                            <div key={event.id} className="border-0 border-t border-solid border-white/10 pt-2 first:border-0 first:pt-0">
+                                <div className="mb-1 flex items-center justify-between gap-2">
+                                    <strong className="text-white">
+                                        {event.kind === 'missing' ? 'Пропажа жителя' : event.kind === 'thief' ? 'Пойман вор' : event.kind === 'witch' ? 'Ведьма' : 'Событие'}
+                                    </strong>
+                                    <span className={event.status === 'active' ? 'shrink-0 text-amber-300' : 'shrink-0 text-green-400'}>
+                                        {event.status === 'active' ? 'Активно' : 'Завершено'}
+                                    </span>
+                                </div>
+                                <p className="m-0 text-white/75">{event.text}</p>
+                            </div>
+                        ))}
+                    </div>
+                ) : (
+                    <p className="m-0 text-white/75">В поселении всё спокойно.</p>
+                )}
+            </section>
+
             {quest && (
                 <>
                     <strong className="mb-3 block text-game-gold">Журнал заданий</strong>
@@ -177,26 +198,6 @@ export const ExpeditionJournal = ({ game }: { game: Game }) => {
                 </>
             )}
 
-            {events.length > 0 && (
-                <section className={quest ? 'mt-3 border-0 border-t border-solid border-game-gold/40 pt-3' : ''}>
-                    <strong className="mb-2 block text-game-gold">Случайные события</strong>
-                    <div className="flex flex-col gap-2">
-                        {events.map(event => (
-                            <div key={event.id} className="border-0 border-t border-solid border-white/10 pt-2 first:border-0 first:pt-0">
-                                <div className="mb-1 flex items-center justify-between gap-2">
-                                    <strong className="text-white">
-                                        {event.kind === 'missing' ? 'Пропажа жителя' : event.kind === 'thief' ? 'Пойман вор' : event.kind === 'witch' ? 'Ведьма' : 'Событие'}
-                                    </strong>
-                                    <span className={event.status === 'active' ? 'shrink-0 text-amber-300' : 'shrink-0 text-green-400'}>
-                                        {event.status === 'active' ? 'Активно' : 'Завершено'}
-                                    </span>
-                                </div>
-                                <p className="m-0 text-white/75">{event.text}</p>
-                            </div>
-                        ))}
-                    </div>
-                </section>
-            )}
         </aside>
     )
 }
