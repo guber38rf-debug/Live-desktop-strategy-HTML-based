@@ -61,6 +61,10 @@ import { TreeRenderer } from './flora/tree/TreeRenderer'
 import { LargeRockActor, MediumRockActor, SmallRockActor } from './RockActor'
 import { TorchActor } from './torch/TorchActor'
 import { TorchRenderer } from './torch/TorchRenderer'
+import { GallowsActor } from './special/GallowsActor'
+import { GallowsRenderer } from './special/GallowsRenderer'
+import { WitchPyreActor } from './special/WitchPyreActor'
+import { WitchPyreRenderer } from './special/WitchPyreRenderer'
 import { BoarActor } from './units/boars/BoarActor'
 import { BoarRenderer } from './units/boars/BoarRenderer'
 import { DeerActor } from './units/deer/DeerActor'
@@ -97,6 +101,8 @@ export const actorRenderers = [
     BoarRenderer,
     DeerRenderer,
     TorchRenderer,
+    GallowsRenderer,
+    WitchPyreRenderer,
 ]
 
 export const basicRenderers = [TreeRenderer, BushRenderer]
@@ -200,6 +206,8 @@ export const actorByType: Record<
         actorClass: HumanActor,
     },
     [ActorType.Torch]: { actorClass: TorchActor },
+    [ActorType.Gallows]: { actorClass: GallowsActor },
+    [ActorType.WitchPyre]: { actorClass: WitchPyreActor },
     [ActorType.Tree]: {
         actorClass: TreeActor,
     },

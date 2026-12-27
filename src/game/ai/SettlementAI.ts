@@ -36,6 +36,8 @@ import { HunterProfession } from '+game/professions/HunterProfession'
 import { MinerProfession } from '+game/professions/MinerProfession'
 import { WoodcutterProfession } from '+game/professions/WoodcutterProfession'
 import { ActorType, type Position } from '+game/types'
+import { GallowsActor } from '+game/actors/special/GallowsActor'
+import { WitchPyreActor } from '+game/actors/special/WitchPyreActor'
 
 type SettlementGoals = {
     houses: number
@@ -81,6 +83,7 @@ export class SettlementAI {
     private stopped = false
     private currentLevel = 1
     private initialGuildhallSearchCompleted = false
+    private readonly specialStructureQueue: (ActorType.Gallows | ActorType.WitchPyre)[] = []
 
     constructor(
         private readonly game: Game,
@@ -97,6 +100,11 @@ export class SettlementAI {
 
     public get level() {
         return this.currentLevel
+    }
+
+    /** Queue a real 3D event structure for autonomous construction. */
+    public requestSpecialStructure(type: ActorType.Gallows | ActorType.WitchPyre) {
+        if (!this.specialStructureQueue.includes(type)) this.specialStructureQueue.push(type)
     }
 
     private onTick = () => {
@@ -120,6 +128,7 @@ export class SettlementAI {
         }
 
         this.updateTrading(guildhall)
+        if (this.buildQueuedSpecialStructure(guildhall)) return
 
         const humans = this.game
             .findActorsByType(ActorType.Human)
@@ -273,6 +282,42 @@ export class SettlementAI {
             occupiedEdges.add(position.join(','))
             traderCount++
         }
+    }
+
+
+    private buildQueuedSpecialStructure(guildhall: GuildhallActor): boolean {
+        const type = this.specialStructureQueue[0]
+        if (!type) return false
+        const cost = type === ActorType.Gallows ? 20 : 15
+        const storage = this.game.actors.find(
+            (actor): actor is WoodStorageBuilding =>
+                actor instanceof WoodStorageBuilding &&
+                actor.player === this.owner &&
+                !actor.isDead() &&
+                actor.woodStock >= cost,
+        )
+        if (!storage) return false
+
+        const [width, height] = this.game.world.getSize()
+        const ActorClass = type === ActorType.Gallows ? GallowsActor : WitchPyreActor
+        for (let radius = 3; radius < Math.max(width, height); radius++) {
+            for (let y = Math.max(1, guildhall.position[1] - radius); y < Math.min(height - 1, guildhall.position[1] + radius); y++) {
+                for (let x = Math.max(1, guildhall.position[0] - radius); x < Math.min(width - 1, guildhall.position[0] + radius); x++) {
+                    if (Math.max(Math.abs(x - guildhall.position[0]), Math.abs(y - guildhall.position[1])) !== radius) continue
+                    const position: Position = [x, y]
+                    const tile = this.game.world.hasTile(position)
+                    if (!tile?.canBuild || !tile.canWalk) continue
+                    if (this.game.actors.some(actor => actor.position[0] === x && actor.position[1] === y)) continue
+                    const structure = this.game.spawnActor(ActorClass, this.owner, position)
+                    if (!structure) continue
+                    storage.withdrawWood(cost)
+                    this.specialStructureQueue.shift()
+                    console.info(`[SettlementAI] ${type} placed at ${x}, ${y}; ${cost} wood consumed.`)
+                    return true
+                }
+            }
+        }
+        return false
     }
 
     private spawnInitialGuildhall() {
