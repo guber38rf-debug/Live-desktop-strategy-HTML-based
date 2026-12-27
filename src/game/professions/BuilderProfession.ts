@@ -19,7 +19,6 @@ type Job = {
     camp?: WoodStorageBuilding
     work?: { position: Position; target: Position }
     path: Path
-    tileRevision: number
     handlingTicks?: number
 }
 
@@ -141,7 +140,6 @@ export class BuilderProfession extends Profession {
         this.queue = sites.map(({ id }) => id)
         if (!sites.length && !this.carriedWood) return
 
-        const tileRevision = this.game.world.tileRevision
         const activeSite = sites.find((site) => site.id === this.activeSiteId)
         const candidates = activeSite
             ? [activeSite, ...sites.filter((site) => site !== activeSite)]
@@ -168,7 +166,7 @@ export class BuilderProfession extends Profession {
         const site = siteRoute?.target.site
         this.activeSiteId = site?.id
         if (siteRoute && this.carriedWood > 0) {
-            return { ...siteRoute.target, path: siteRoute.path, tileRevision }
+            return { ...siteRoute.target, path: siteRoute.path }
         }
         if (sites.length && !siteRoute) return
 
@@ -201,12 +199,10 @@ export class BuilderProfession extends Profession {
             site,
             camp,
             path: deliveryRoute?.path ?? campRoute.path,
-            tileRevision,
         }
     }
 
-    private isCurrent({ site, camp, tileRevision }: Job) {
-        if (tileRevision !== this.game.world.tileRevision) return false
+    private isCurrent({ site, camp }: Job) {
         if (site && (!site.isAssignedTo(this) || site.remainingWood <= 0)) {
             return false
         }
