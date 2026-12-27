@@ -35,8 +35,12 @@ import {
 import { bindCarryPose } from './carryPose'
 import { type EquipmentSlot, type ItemId } from './equipment'
 import { carriedLogModel, equipmentModels } from './equipmentModels'
-import { attachAdventurerClassVisuals } from './adventurerVisuals'
-import { type HumanActor } from './HumanActor'
+import { type AdventurerClass, type HumanActor } from './HumanActor'
+import fighterModelUrl from './models/adventurers/Warrior.glb'
+import rogueModelUrl from './models/adventurers/Rogue.glb'
+import wizardModelUrl from './models/adventurers/Wizard.glb'
+import clericModelUrl from './models/adventurers/Cleric.glb'
+import rangerModelUrl from './models/adventurers/Ranger.glb'
 import humanModelUrl from './models/human.gltf'
 import { collapseClip, pickupClip } from './pickupAndFallClips'
 import {
@@ -47,6 +51,22 @@ import {
 type EquipmentVisual = ItemId | 'carriedLog' | null
 
 const motionTransitionTime = humanMotionTransitionTime
+
+const adventurerModelUrls: Record<AdventurerClass, string> = {
+    fighter: fighterModelUrl,
+    rogue: rogueModelUrl,
+    wizard: wizardModelUrl,
+    cleric: clericModelUrl,
+    ranger: rangerModelUrl,
+}
+
+const adventurerAttackNames: Record<AdventurerClass, string[]> = {
+    fighter: ['Sword_Attack', 'Sword_Attack2'],
+    rogue: ['Dagger_Attack', 'Dagger_Attack2'],
+    wizard: ['Spell1', 'Spell2', 'Staff_Attack'],
+    cleric: ['Staff_Attack', 'Punch'],
+    ranger: ['Bow_Shoot', 'Bow_Draw'],
+}
 
 interface HumanLocomotion {
     mixer: AnimationMixer
@@ -126,7 +146,6 @@ export class HumanRenderer extends WalkableActorRenderer<HumanActor> {
     }
     private locomotion = new WeakMap<HumanActor, HumanLocomotion>()
     private humanModels = new WeakMap<HumanActor, Object3D>()
-    private adventurerVisuals = new WeakSet<HumanActor>()
 
     private attachments = new WeakMap<
         Object3D,
@@ -186,7 +205,7 @@ export class HumanRenderer extends WalkableActorRenderer<HumanActor> {
                 animation.collapse.reset().play()
                 animation.falling = true
                 animation.handVisual = null
-                this.updateEquipment(actor, model)
+                if (!actor.isAdventurer) this.updateEquipment(actor, model)
             }
             animation.mixer.setTime(progress)
         }
@@ -201,13 +220,24 @@ export class HumanRenderer extends WalkableActorRenderer<HumanActor> {
     public createActorModel(actor: HumanActor, tile: Tile) {
         const { group, interactionShape } = super.createActorModel(actor, tile)
 
-        loadRawGLTF(humanModelUrl).then((gltf) => {
+        const modelUrl = actor.isAdventurer && actor.adventurerClass
+            ? adventurerModelUrls[actor.adventurerClass]
+            : humanModelUrl
+
+        loadRawGLTF(modelUrl).then((gltf) => {
             if (this.getActorGroup(actor) !== group) {
                 this.disposeHumanModel(gltf.scene)
                 return
             }
 
-            const [idleClip, walkClip, chopClip] = prepareHumanAnimations(gltf.animations)
+            const [idleClip, walkClip, chopClip] = actor.isAdventurer
+                ? [
+                      AnimationClip.findByName(gltf.animations, 'Idle') ?? gltf.animations[0],
+                      AnimationClip.findByName(gltf.animations, 'Walk') ?? gltf.animations[1],
+                      AnimationClip.findByName(gltf.animations, 'Punch') ??
+                          AnimationClip.findByName(gltf.animations, 'PickUp'),
+                  ]
+                : prepareHumanAnimations(gltf.animations)
             if (idleClip && walkClip) {
                 const mixer = new AnimationMixer(gltf.scene)
                 const idle = mixer.clipAction(idleClip).play()
@@ -215,7 +245,12 @@ export class HumanRenderer extends WalkableActorRenderer<HumanActor> {
                 const attack = mixer.clipAction(attackClip).setLoop(LoopOnce, 1)
                 const aimSpear = mixer.clipAction(spearAimClip).setLoop(LoopOnce, 1)
                 aimSpear.clampWhenFinished = true
-                const swordClip = AnimationClip.findByName(gltf.animations, 'swordAttack')
+                const swordClip = actor.isAdventurer && actor.adventurerClass
+                    ? AnimationClip.findByName(
+                          gltf.animations,
+                          adventurerAttackNames[actor.adventurerClass],
+                      ) ?? AnimationClip.findByName(gltf.animations, 'Punch')
+                    : AnimationClip.findByName(gltf.animations, 'swordAttack')
                 const swordAttack = swordClip
                     ? mixer.clipAction(swordClip).setLoop(LoopOnce, 1)
                     : undefined
@@ -258,7 +293,7 @@ export class HumanRenderer extends WalkableActorRenderer<HumanActor> {
             if (gltf.scene) {
                 gltf.scene.name = ACTOR_MODEL_OBJECT3D_NAME
 
-                updateScale(gltf.scene)
+                updateScale(gltf.scene, actor.isAdventurer ? 0.6 : 1)
 
                 const shirtModel = gltf.scene.getObjectByName('Cube001_1') as SkinnedMesh
                 if (shirtModel && shirtModel.material) {
@@ -276,10 +311,6 @@ export class HumanRenderer extends WalkableActorRenderer<HumanActor> {
                 gltf.scene.position.y = 0.025 * config.renderer.tileSize
 
                 group.add(gltf.scene)
-                if (actor.isAdventurer && actor.adventurerClass) {
-                    attachAdventurerClassVisuals(gltf.scene, actor.adventurerClass)
-                    this.adventurerVisuals.add(actor)
-                }
                 this.humanModels.set(actor, gltf.scene)
             }
         })
@@ -322,11 +353,7 @@ export class HumanRenderer extends WalkableActorRenderer<HumanActor> {
         this.updateProfession()
         for (const actor of this.actorGroupMap.keys()) {
             const model = this.humanModels.get(actor)
-            if (model && actor.isAdventurer && actor.adventurerClass && !this.adventurerVisuals.has(actor)) {
-                attachAdventurerClassVisuals(model, actor.adventurerClass)
-                this.adventurerVisuals.add(actor)
-            }
-            if (model) this.updateEquipment(actor, model)
+            if (model && !actor.isAdventurer) this.updateEquipment(actor, model)
         }
     }
 
@@ -352,6 +379,9 @@ export class HumanRenderer extends WalkableActorRenderer<HumanActor> {
         kind: NonNullable<HumanActor['lastAction']>['kind'],
     ) {
         const weapon = actor.getEquippedItem('Hands')
+        if (kind === 'attack' && actor.isAdventurer && animation.swordAttack) {
+            return animation.swordAttack
+        }
         if (
             kind === 'attack' &&
             (weapon === null || weapon === 'sword' || weapon === 'hatchet')
