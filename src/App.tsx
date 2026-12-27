@@ -3,6 +3,7 @@ import { FishingHutActor } from '+game/actors/buildings/fishingHut/FishingHutAct
 import { hasWoodStorage, isGuildhallActor, isHunterHutActor } from '+game/actors/helpers'
 import { Game, type GameJSON } from '+game/Game'
 import { SettlementAI } from '+game/ai/SettlementAI'
+import { RandomEventManager } from '+game/events/RandomEventManager'
 import { QuestManager } from '+game/quests/QuestManager'
 import { HumanPlayer } from '+game/player/HumanPlayer'
 import type { ControlHints } from '+game/player/interaction/ControlHints'
@@ -64,6 +65,7 @@ function App() {
     const [mode, setMode] = useState<'showcase' | 'play'>('play')
     const isShowcase = mode === 'showcase'
     const [gameMenuOpen, setGameMenuOpen] = useState(false)
+    const [randomEventMessage, setRandomEventMessage] = useState<string>()
     const interactionsRef = useRef<InteractionsManager | undefined>(undefined)
 
     const [forceReloadCount, setForceReloadCount] = useState(0)
@@ -132,6 +134,7 @@ function App() {
         let interactions: InteractionsManager | undefined
         const settlementAI = isShowcase ? undefined : new SettlementAI(game, humanPlayer)
         const questManager = isShowcase ? undefined : new QuestManager(game)
+        const randomEvents = isShowcase || !settlementAI ? undefined : new RandomEventManager(game, humanPlayer, settlementAI)
         setRenderer(undefined)
         setRendererFailed(false)
         setStarted(false)
@@ -179,6 +182,7 @@ function App() {
         return () => {
             cancelled = true
             interactionsRef.current = undefined
+            randomEvents?.destroy()
             questManager?.destroy()
             settlementAI?.destroy()
             if (gameWindow.game === game) delete gameWindow.game
@@ -191,6 +195,20 @@ function App() {
             renderer.destroy()
         }
     }, [game, humanPlayer, isShowcase])
+
+    useEffect(() => {
+        let timeout: ReturnType<typeof setTimeout> | undefined
+        const onRandomEvent = ({ data }: { data: string }) => {
+            setRandomEventMessage(data)
+            if (timeout) clearTimeout(timeout)
+            timeout = setTimeout(() => setRandomEventMessage(undefined), 9000)
+        }
+        game.emitter.on('randomEvent', onRandomEvent)
+        return () => {
+            game.emitter.off('randomEvent', onRandomEvent)
+            if (timeout) clearTimeout(timeout)
+        }
+    }, [game])
 
     useEffect(() => {
         interactionsRef.current?.setMenuOpen(isShowcase || gameMenuOpen)
@@ -211,6 +229,11 @@ function App() {
                     className="fixed bottom-4 left-4 z-30 rounded-lg bg-black/80 p-3 text-white"
                 >
                     Не удалось запустить игровой рендерер.
+                </div>
+            )}
+            {!isShowcase && randomEventMessage && (
+                <div role="status" className="pointer-events-none fixed top-5 left-1/2 z-40 w-[min(560px,calc(100vw-32px))] -translate-x-1/2 rounded-xl border border-game-gold/60 bg-[rgba(24,23,18,0.94)] px-5 py-3 text-center text-sm text-white shadow-xl">
+                    {randomEventMessage}
                 </div>
             )}
             {!isShowcase && (
