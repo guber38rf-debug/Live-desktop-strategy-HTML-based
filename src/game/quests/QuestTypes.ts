@@ -1,9 +1,12 @@
 export type QuestStatus =
     'available' | 'in-progress' | 'completed' | 'failed' | 'group-dead' | 'retreated'
 
+import type { AdventurerClass } from '+game/actors/units/human/HumanActor'
+
 export interface QuestHero {
     name: string
     level: number
+    class: AdventurerClass
 }
 
 export type QuestExpeditionResult =
@@ -108,17 +111,26 @@ export const HERO_STARTING_LEVEL = 1
 export const LEVEL_SUCCESS_BONUS = 0.05
 export const MAX_SUCCESS_CHANCE = 0.95
 export const DEFAULT_HERO_NAMES = [
-    'Рыцарь',
-    'Следопыт',
     'Воин',
-    'Охотник',
-    'Страж',
+    'Плут',
+    'Волшебник',
+    'Жрец',
+    'Следопыт',
 ] as const
 
+const DEFAULT_HERO_CLASSES: readonly AdventurerClass[] = [
+    'fighter',
+    'rogue',
+    'wizard',
+    'cleric',
+    'ranger',
+]
+
 export function createHeroGroup(): QuestHero[] {
-    return DEFAULT_HERO_NAMES.map((name) => ({
+    return DEFAULT_HERO_NAMES.map((name, index) => ({
         name,
         level: HERO_STARTING_LEVEL,
+        class: DEFAULT_HERO_CLASSES[index]!,
     }))
 }
 

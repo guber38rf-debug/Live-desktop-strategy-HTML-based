@@ -35,6 +35,7 @@ import {
 import { bindCarryPose } from './carryPose'
 import { type EquipmentSlot, type ItemId } from './equipment'
 import { carriedLogModel, equipmentModels } from './equipmentModels'
+import { attachAdventurerClassVisuals } from './adventurerVisuals'
 import { type HumanActor } from './HumanActor'
 import humanModelUrl from './models/human.gltf'
 import { collapseClip, pickupClip } from './pickupAndFallClips'
@@ -274,6 +275,9 @@ export class HumanRenderer extends WalkableActorRenderer<HumanActor> {
                 gltf.scene.position.y = 0.025 * config.renderer.tileSize
 
                 group.add(gltf.scene)
+                if (actor.isAdventurer && actor.adventurerClass) {
+                    attachAdventurerClassVisuals(gltf.scene, actor.adventurerClass)
+                }
                 this.humanModels.set(actor, gltf.scene)
             }
         })

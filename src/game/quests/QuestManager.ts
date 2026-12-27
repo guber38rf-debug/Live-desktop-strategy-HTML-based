@@ -164,6 +164,8 @@ export class QuestManager {
         for (let index = 0; index < HERO_GROUP_SIZE; index++) {
             const hero = stored[index] as Partial<QuestHero> | undefined
             if (!hero) continue
+            const fallback = createHeroGroup()[index]!
+            const validClasses = ['fighter', 'rogue', 'wizard', 'cleric', 'ranger'] as const
             heroes[index] = {
                 name:
                     typeof hero.name === 'string' && hero.name.trim()
@@ -172,6 +174,9 @@ export class QuestManager {
                 level: Number.isFinite(hero.level)
                     ? Math.max(HERO_STARTING_LEVEL, Math.floor(hero.level!))
                     : HERO_STARTING_LEVEL,
+                class: validClasses.includes(hero.class as QuestHero['class'])
+                    ? (hero.class as QuestHero['class'])
+                    : fallback.class,
             }
         }
 
@@ -535,6 +540,7 @@ export class QuestManager {
             const index = this.adventurers.length
             hero.isAdventurer = true
             hero.name = quest.heroes[index]?.name ?? DEFAULT_HERO_NAMES[index]!
+            hero.adventurerClass = quest.heroes[index]?.class ?? 'fighter'
             this.adventurers.push(hero)
             this.spawnPositions.set(hero.id, [position[0], position[1]])
         }

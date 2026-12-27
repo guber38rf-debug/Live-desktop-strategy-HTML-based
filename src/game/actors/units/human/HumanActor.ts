@@ -35,8 +35,11 @@ function generateHumanName() {
     return humanNames[Math.floor(Math.random() * humanNames.length)]
 }
 
+export type AdventurerClass = 'fighter' | 'rogue' | 'wizard' | 'cleric' | 'ranger'
+
 export class HumanActor extends WalkableActor {
     public isAdventurer = false
+    public adventurerClass?: AdventurerClass
     public type = ActorType.Human
     public name = generateHumanName()
     public maxHp = config.human.hp
@@ -312,6 +315,7 @@ export class HumanActor extends WalkableActor {
             ...json,
             name: this.name,
             isAdventurer: this.isAdventurer,
+            adventurerClass: this.adventurerClass,
             equipment: { ...this.equipment },
             profession: this.profession?.toJSON(),
             recruitmentBuildingId: this.recruitmentOrder?.buildingId,
@@ -325,6 +329,7 @@ export class HumanActor extends WalkableActor {
         profession,
         name,
         isAdventurer,
+        adventurerClass,
         equipment,
         recruitmentBuildingId,
         morale,
@@ -336,6 +341,11 @@ export class HumanActor extends WalkableActor {
         super.fromJSON(json)
         this.name = name || this.name
         this.isAdventurer = !!isAdventurer
+        this.adventurerClass = (
+            ['fighter', 'rogue', 'wizard', 'cleric', 'ranger'] as const
+        ).includes(adventurerClass as AdventurerClass)
+            ? (adventurerClass as AdventurerClass)
+            : undefined
         this.morale = Number.isFinite(morale)
             ? Math.max(0, Math.min(100, Number(morale)))
             : 100
@@ -543,6 +553,7 @@ export class HumanActor extends WalkableActor {
 export interface HumanActorJSON extends WalkableActorJSON {
     name?: string
     isAdventurer?: boolean
+    adventurerClass?: AdventurerClass
     equipment?: Equipment
     profession?: ProfessionJSON
     recruitmentBuildingId?: string
