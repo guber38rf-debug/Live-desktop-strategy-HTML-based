@@ -636,13 +636,16 @@ export class SettlementAI {
             }
         }
 
-        // Keep a minimum construction crew even when every resident already
-        // has a job. Reassign surplus woodcutters, but preserve one woodcutter
-        // so the settlement can continue replenishing its wood supply.
+        // Construction must never stall because every resident has a job.
+        // Prefer idle residents, then take surplus woodcutters. If there is
+        // still no builder, convert the last woodcutter as well: builders can
+        // gather wood themselves, but an empty builder queue cannot progress.
         while (builders.length < 2) {
             const human =
                 idle.shift() ??
-                (woodcutters.length > 1 ? woodcutters.pop() : undefined)
+                (woodcutters.length > (builders.length === 0 ? 0 : 1)
+                    ? woodcutters.pop()
+                    : undefined)
             if (!human) break
             human.setProfession(new BuilderProfession(this.game, human))
             builders.push(human)
