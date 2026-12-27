@@ -6,6 +6,8 @@ import { WoodStorageBuilding } from '+game/core/WoodStorageBuilding'
 import type { Game } from '+game/Game'
 import type { HumanPlayer } from '+game/player/HumanPlayer'
 import { ActorType, type Position } from '+game/types'
+import { GallowsActor } from '+game/actors/special/GallowsActor'
+import { WitchPyreActor } from '+game/actors/special/WitchPyreActor'
 import type { SettlementAI } from '+game/ai/SettlementAI'
 
 const GAME_DAY_MS = 2_880_000
@@ -43,14 +45,19 @@ export class RandomEventManager {
         if (this.destroyed) return
         const state = this.game.randomEventState!
         const delta = Math.max(0, this.game.deltaMs)
+        this.resolvePendingExecutions()
         state.elapsedGameMs += delta
 
         if (state.missingVillager) {
             state.missingVillager.remainingGameMs -= delta
             if (state.missingVillager.remainingGameMs <= 0) {
                 const missing = state.missingVillager
+                for (const id of missing.searchPartyIds) {
+                    const hero = this.game.getActorById(id)
+                    if (hero) this.game.removeActor(hero)
+                }
                 state.missingVillager = undefined
-                const position = this.findSpawnPosition()
+                const position = this.findNearHallPosition()
                 if (position) {
                     const returned = this.game.spawnActor(HumanActor, this.player, position)
                     if (returned) returned.name = missing.name
@@ -134,12 +141,19 @@ export class RandomEventManager {
         const missing = residents[Math.floor(Math.random() * residents.length)]
         if (!missing) return
         const name = missing.name
+        const party = this.spawnSearchParty()
+        if (party.length !== 5) {
+            for (const hero of party) this.game.removeActor(hero)
+            this.notify(`Житель ${name} пропал, но отряд из пяти героев пока не смог собраться.`)
+            return
+        }
         this.game.removeActor(missing)
         this.game.randomEventState!.missingVillager = {
             name,
             remainingGameMs: GAME_DAY_MS / 2,
+            searchPartyIds: party.map(hero => hero.id),
         }
-        this.notify(`Пропал житель ${name}. Пять героев отправились на поиски.`)
+        this.notify(`Пропал житель ${name}. Пять героев вышли из поселения и начали поиски.`)
     }
 
     private refugeeArrives() {
@@ -188,6 +202,8 @@ export class RandomEventManager {
             this.notify(`Воры сумели скрыться. Они украли ${actual} ед. ресурса: ${stock.name} (стоимость не более 100 золота).`)
             return
         }
+        const thief = this.spawnEventPerson('Пойманный вор', 'rogue')
+        if (thief) this.game.randomEventState!.capturedThiefId = thief.id
         this.settlementAI.requestSpecialStructure(ActorType.Gallows)
         this.notify('Стража поймала вора. ИИ строит виселицу за 20 дерева для казни.')
     }
@@ -200,6 +216,8 @@ export class RandomEventManager {
             this.notify(`Ведьма убила жителя ${victim.name}. Её преступление осталось незамеченным.`)
             return
         }
+        const witch = this.spawnEventPerson('Ведьма', 'wizard')
+        if (witch) this.game.randomEventState!.capturedWitchId = witch.id
         this.settlementAI.requestSpecialStructure(ActorType.WitchPyre)
         this.notify('Жители раскрыли попытку убийства. Ведьма схвачена. ИИ готовит костёр за 15 дерева.')
     }
@@ -225,6 +243,99 @@ export class RandomEventManager {
             this.notify(`В поселении произошёл пожар. Здание повреждено: ${building.type}.`)
         } else {
             this.notify('В окрестностях замечен пожар, но поселение не пострадало.')
+        }
+    }
+
+
+    private findNearHallPosition(): Position | undefined {
+        const hall = this.game.actors.find(
+            actor => actor instanceof GuildhallActor && actor.player === this.player && !actor.isDead(),
+        )
+        if (!hall) return this.findSpawnPosition()
+        const [width, height] = this.game.world.getSize()
+        for (let radius = 2; radius < 12; radius++) {
+            for (let y = Math.max(1, hall.position[1] - radius); y < Math.min(height - 1, hall.position[1] + radius); y++) {
+                for (let x = Math.max(1, hall.position[0] - radius); x < Math.min(width - 1, hall.position[0] + radius); x++) {
+                    if (Math.max(Math.abs(x - hall.position[0]), Math.abs(y - hall.position[1])) !== radius) continue
+                    const position: Position = [x, y]
+                    if (!this.game.pf.canStandOnGround(position)) continue
+                    if (this.game.actors.some(actor => actor.position[0] === x && actor.position[1] === y)) continue
+                    return position
+                }
+            }
+        }
+        return undefined
+    }
+
+    private spawnSearchParty(): HumanActor[] {
+        const names = ['Воин', 'Плут', 'Волшебник', 'Жрец', 'Следопыт']
+        const classes = ['fighter', 'rogue', 'wizard', 'cleric', 'ranger'] as const
+        const heroes: HumanActor[] = []
+        for (let i = 0; i < names.length; i++) {
+            const position = this.findNearHallPosition()
+            if (!position) break
+            const hero = this.game.spawnActor(HumanActor, this.player, position)
+            if (!hero) break
+            hero.name = names[i]!
+            hero.isAdventurer = true
+            hero.adventurerClass = classes[i]
+            const [width, height] = this.game.world.getSize()
+            let target: Position | undefined
+            for (let attempt = 0; attempt < 30; attempt++) {
+                const candidate: Position = [
+                    2 + Math.floor(Math.random() * Math.max(1, width - 4)),
+                    2 + Math.floor(Math.random() * Math.max(1, height - 4)),
+                ]
+                if (this.game.pf.canStandOnGround(candidate)) {
+                    target = candidate
+                    break
+                }
+            }
+            if (target) hero.orderMoveTo(target)
+            heroes.push(hero)
+        }
+        return heroes
+    }
+
+    private spawnEventPerson(name: string, adventurerClass: 'rogue' | 'wizard') {
+        const position = this.findNearHallPosition()
+        if (!position) return undefined
+        const actor = this.game.spawnActor(HumanActor, this.player, position)
+        if (!actor) return undefined
+        actor.name = name
+        actor.isAdventurer = true
+        actor.adventurerClass = adventurerClass
+        return actor
+    }
+
+    private resolvePendingExecutions() {
+        const state = this.game.randomEventState!
+        if (state.capturedThiefId) {
+            const thief = this.game.getActorById(state.capturedThiefId)
+            const gallows = this.game.actors.find(
+                actor => actor instanceof GallowsActor && actor.player === this.player,
+            )
+            if (!thief || thief.isDead()) {
+                state.capturedThiefId = undefined
+            } else if (gallows) {
+                thief.death()
+                this.game.removeActor(gallows)
+                state.capturedThiefId = undefined
+                this.notify('Вор казнён. Виселица использована и убрана.')
+            }
+        }
+        if (state.capturedWitchId) {
+            const witch = this.game.getActorById(state.capturedWitchId)
+            const pyre = this.game.actors.find(
+                actor => actor instanceof WitchPyreActor && actor.player === this.player,
+            )
+            if (!witch || witch.isDead()) {
+                state.capturedWitchId = undefined
+            } else if (pyre) {
+                witch.death()
+                state.capturedWitchId = undefined
+                this.notify('Ведьма сожжена. Костёр остаётся в поселении и может использоваться снова.')
+            }
         }
     }
 

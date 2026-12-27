@@ -84,7 +84,7 @@ export class Game {
     loop: any
     public settlementLevel = 1
     public questState?: QuestState
-    public randomEventState?: { elapsedGameMs: number; nextEventGameMs: number; missingVillager?: { name: string; remainingGameMs: number } }
+    public randomEventState?: { elapsedGameMs: number; nextEventGameMs: number; missingVillager?: { name: string; remainingGameMs: number; searchPartyIds: string[] }; capturedThiefId?: string; capturedWitchId?: string }
     public speedMultiplier = 1
     /** Time represented by the current tick. */
     public deltaMs = 0
@@ -1130,7 +1130,7 @@ export class Game {
                   }
                 : undefined,
             moraleDayElapsedMs: this.moraleDayElapsedMs,
-            randomEventState: this.randomEventState ? { ...this.randomEventState, missingVillager: this.randomEventState.missingVillager ? { ...this.randomEventState.missingVillager } : undefined } : undefined,
+            randomEventState: this.randomEventState ? { ...this.randomEventState, missingVillager: this.randomEventState.missingVillager ? { ...this.randomEventState.missingVillager, searchPartyIds: [...this.randomEventState.missingVillager.searchPartyIds] } : undefined } : undefined,
             wildlife: this.wildlife?.toJSON(),
             constructionTerrainDeferred: true,
             buildingTerrainOwners: true,
@@ -1173,7 +1173,7 @@ export class Game {
                       })),
               }
             : undefined
-        game.randomEventState = json.randomEventState ? { ...json.randomEventState, missingVillager: json.randomEventState.missingVillager ? { ...json.randomEventState.missingVillager } : undefined } : undefined
+        game.randomEventState = json.randomEventState ? { ...json.randomEventState, missingVillager: json.randomEventState.missingVillager ? { ...json.randomEventState.missingVillager, searchPartyIds: [...(json.randomEventState.missingVillager.searchPartyIds ?? [])] } : undefined } : undefined
         game.moraleDayElapsedMs = Number.isFinite(json.moraleDayElapsedMs)
             ? Math.max(0, Math.min(json.moraleDayElapsedMs!, REAL_MS_PER_GAME_DAY))
             : 0
@@ -1267,7 +1267,7 @@ export interface GameJSON {
     timeOfDay?: number
     settlementLevel?: number
     moraleDayElapsedMs?: number
-    randomEventState?: { elapsedGameMs: number; nextEventGameMs: number; missingVillager?: { name: string; remainingGameMs: number } }
+    randomEventState?: { elapsedGameMs: number; nextEventGameMs: number; missingVillager?: { name: string; remainingGameMs: number; searchPartyIds: string[] }; capturedThiefId?: string; capturedWitchId?: string }
     wildlife?: WildlifeJSON
     constructionTerrainDeferred?: true
     buildingTerrainOwners?: true
