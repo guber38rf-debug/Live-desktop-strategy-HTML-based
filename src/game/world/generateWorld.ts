@@ -14,6 +14,7 @@ const HEIGHT = 250
 const WATER_LEVEL = -0.28
 const RIVER_BED = -0.55
 const MAX_WATER_SHARE = 0.15
+const MAX_VEGETATION_SHARE = 0.1
 const START_CLEAR_RADIUS = 29
 
 export function generateWorld(seed = DEFAULT_WORLD_SEED, chunkY = 0) {
@@ -24,18 +25,41 @@ export function generateWorld(seed = DEFAULT_WORLD_SEED, chunkY = 0) {
     const centerX = Math.floor(WIDTH / 2)
     const centerY = Math.floor(HEIGHT / 2)
 
+    const maxVegetationTiles = Math.floor(WIDTH * HEIGHT * MAX_VEGETATION_SHARE)
+    const forestCandidates: { x: number; y: number; cover: number; detail: number }[] = []
+
+    for (let y = 0; y < HEIGHT; y++) {
+        for (let x = 0; x < WIDTH; x++) {
+            if (Math.hypot(x - centerX, y - centerY) <= START_CLEAR_RADIUS) continue
+            forestCandidates.push({
+                x,
+                y,
+                cover: noise.layered(x / 28 + 9, y / 28 - 12),
+                detail: noise.layered(x / 6 - 16, y / 6 + 7),
+            })
+        }
+    }
+
+    // Keep the highest broad-scale noise values. This creates clustered forests
+    // while enforcing a hard map-wide vegetation limit for every seed.
+    forestCandidates.sort((a, b) => b.cover - a.cover || a.y - b.y || a.x - b.x)
+    const forestByPosition = new Map<number, { cover: number; detail: number }>()
+    for (const candidate of forestCandidates.slice(0, maxVegetationTiles)) {
+        forestByPosition.set(candidate.y * WIDTH + candidate.x, candidate)
+    }
+
     const tiles: TileGrid = Array.from({ length: HEIGHT }, (_, y) =>
         Array.from({ length: WIDTH }, (_, x) => {
-            const clear = Math.hypot(x - centerX, y - centerY) <= START_CLEAR_RADIUS
-            const cover = noise.layered(x / 28 + 9, y / 28 - 12)
-            const detail = noise.layered(x / 6 - 16, y / 6 + 7)
-            const forest = !clear && cover > 0.12
+            const forest = forestByPosition.get(y * WIDTH + x)
+            const cover = forest?.cover ?? noise.layered(x / 28 + 9, y / 28 - 12)
+            const detail = forest?.detail ?? noise.layered(x / 6 - 16, y / 6 + 7)
             const tile = forest ? new ForestTile() : new MeadowTile()
             tile.height = 0
             tile.color = forest
                 ? blendColor(0x22340f, 0x415324, smooth(0.49 + 0.64 * detail + 0.4 * cover))
                 : blendColor(0x2b431b, 0x577938, smooth(0.49 + 0.64 * detail + 0.4 * cover))
-            tile.treeChance = forest ? mix(0.035, 0.085, smooth(cover * 1.6)) : 0.001
+            // Trees may spawn only inside the capped forest footprint.
+            tile.treeChance = forest ? mix(0.035, 0.085, smooth(cover * 1.6)) : 0
             return tile
         }),
     )
