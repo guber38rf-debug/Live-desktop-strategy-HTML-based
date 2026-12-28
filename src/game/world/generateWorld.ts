@@ -76,8 +76,9 @@ function createFullMapRiver(
     const crossSize = horizontal ? height : width
     const alongSize = horizontal ? width : height
     const upperBand = random() < 0.5
-    const bandMin = upperBand ? 16 : Math.floor(crossSize * 0.63)
-    const bandMax = upperBand ? Math.floor(crossSize * 0.37) : crossSize - 16
+    const centerCross = Math.floor(crossSize / 2)
+    const bandMin = upperBand ? 12 : centerCross + START_CLEAR_RADIUS + 7
+    const bandMax = upperBand ? centerCross - START_CLEAR_RADIUS - 7 : crossSize - 12
     const start = random(bandMin, bandMax)
     const end = random(bandMin, bandMax)
     const phaseA = random(0, Math.PI * 2)
@@ -96,8 +97,8 @@ function createFullMapRiver(
             amplitude * Math.sin(t * Math.PI * 2 + phaseA) * envelope +
             amplitude * 0.28 * Math.sin(t * Math.PI * 4 + phaseB) * envelope
         const boundedCross = Math.max(
-            8,
-            Math.min(crossSize - 9, cross),
+            bandMin + 1,
+            Math.min(bandMax - 1, cross),
         )
         const halfWidth = 2.45 + 0.48 * (0.5 + 0.5 * Math.sin(t * 17 + phaseB))
         sections.push({
