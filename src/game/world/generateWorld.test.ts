@@ -8,7 +8,7 @@ test('generates the same flat world for the same seed and restores it from a sav
     const world = generateWorld(18)
     const snapshot = world.toJSON()
 
-    expect(world.getSize()).toEqual([290, 208])
+    expect(world.getSize()).toEqual([350, 250])
     expect(JSON.stringify(generateWorld(18).toJSON())).toBe(JSON.stringify(snapshot))
     expect(
         JSON.stringify(World.fromJSON(JSON.parse(JSON.stringify(snapshot))).toJSON()),
@@ -40,7 +40,7 @@ test('generates either one edge-to-edge river or lakes, never both', () => {
         const waterTiles = world.tiles.flat().filter((tile) => tile.type === TileType.Water)
 
         expect(waterTiles.length).toBeGreaterThan(0)
-        expect(waterTiles.length / (290 * 208)).toBeLessThanOrEqual(0.15)
+        expect(waterTiles.length / (350 * 250)).toBeLessThanOrEqual(0.15)
 
         if (kinds[0] === 'river') {
             expect(kinds).toEqual(['river'])
@@ -50,17 +50,17 @@ test('generates either one edge-to-edge river or lakes, never both', () => {
             const last = river.sections.at(-1)!.center
             if (river.axis === 'x') {
                 expect(first[0]).toBe(0)
-                expect(last[0]).toBe(289)
+                expect(last[0]).toBe(349)
                 expect(first[1]).toBeGreaterThan(0)
-                expect(last[1]).toBeLessThan(208)
+                expect(last[1]).toBeLessThan(250)
             } else {
                 expect(first[1]).toBe(0)
-                expect(last[1]).toBe(207)
+                expect(last[1]).toBe(249)
                 expect(first[0]).toBeGreaterThan(0)
-                expect(last[0]).toBeLessThan(290)
+                expect(last[0]).toBeLessThan(350)
             }
 
-            const width = 290
+            const width = 350
             const water = new Set(
                 world.tiles.flatMap((row, y) =>
                     row.flatMap((tile, x) =>
@@ -79,7 +79,7 @@ test('generates either one edge-to-edge river or lakes, never both', () => {
                         if (!dx && !dy) continue
                         const nx = x + dx
                         const ny = y + dy
-                        if (nx < 0 || nx >= width || ny < 0 || ny >= 208) continue
+                        if (nx < 0 || nx >= width || ny < 0 || ny >= 250) continue
                         const next = ny * width + nx
                         if (!water.has(next) || connected.has(next)) continue
                         connected.add(next)
