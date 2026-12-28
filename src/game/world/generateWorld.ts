@@ -1,128 +1,280 @@
 import { seededRandom } from '+helpers/random'
 
-import { generateWater } from './generateWater'
-import { riverDatum } from './riverRouting'
 import { prepareRockPlacement, type RockSize } from './rockPlacement'
 import { createTerrainNoise, mix, smooth } from './terrainNoise'
-import { createTerrainRegions } from './terrainRegions'
-import { createSettlementPlatform, SETTLEMENT_PLATFORM_HALF } from './createSettlementPlatform'
-import { ForestTile, MeadowTile, RockTile, SandTile, StepTile, WaterTile } from './Tile'
+import { ForestTile, MeadowTile, RockTile, SandTile, WaterTile } from './Tile'
 import { type TileGrid, TileType } from './types'
+import type { RiverSection, WaterRegion } from './water'
 import { World } from './World'
 
 export const DEFAULT_WORLD_SEED = 18
 
-const WORLD_TEST_SCALE = 1
-const WIDTH = 290 * WORLD_TEST_SCALE
-const HEIGHT = 208 * WORLD_TEST_SCALE
+const WIDTH = 290
+const HEIGHT = 208
+const WATER_LEVEL = -0.28
+const RIVER_BED = -0.55
+const MAX_WATER_SHARE = 0.15
+const START_CLEAR_RADIUS = 29
 
 type TerrainNoise = ReturnType<typeof createTerrainNoise>
 
 export function generateWorld(seed = DEFAULT_WORLD_SEED, chunkY = 0) {
-    // The outer rows of neighboring chunks represent the same world coordinates.
-    const stride = HEIGHT - 1
-    const offsetY = chunkY * stride
-    const noise = createTerrainNoise(seed)
-    const mountainNoise = createTerrainNoise(seed ^ 0x13ed40ad)
-    // Include worlds at both extremes while still allowing any intermediate coverage.
-    const mountainCoverage = smooth(seededRandom(seed ^ 0x57903ab7)(-0.15, 1.15))
-    const regionalRelief = createTerrainRegions(seed, mix(0.85, 1.55, mountainCoverage))
-    const features = [chunkY - 1, chunkY, chunkY + 1].map((chunk) => {
-        const random = seededRandom(seed ^ Math.imul(chunk, 0x373cb179))
-        return {
-            ranges: createRanges(random, chunk * stride, mountainCoverage),
-            cliffs: createCliffs(random, chunk * stride),
-        }
-    })
-    const ranges = features.flatMap(({ ranges }) => ranges)
-    const cliffs = features.flatMap(({ cliffs }) => cliffs)
-    const elevations = Array.from({ length: HEIGHT }, (_, y) => {
-        const worldY = y + offsetY
-        const datum = 2.4 + riverDatum(seed, worldY / stride)
-        return Array.from({ length: WIDTH }, (_, x) => {
-            const plain =
-                datum +
-                regionalRelief(x, worldY) +
-                2.1 * noise.layered(x / 53, worldY / 53)
-            const hills = 1.35 * noise.layered(x / 22 + 8, worldY / 22)
-            const lowland = plain + hills + cliffRelief(x, worldY, cliffs, noise)
-            const mountainField =
-                mountainCoverage + 0.36 * mountainNoise.layered(x / 145, worldY / 145)
-            const mountainRegion = smooth((mountainField - 0.38) / 0.24)
-            if (mountainRegion === 0) return lowland
-
-            const upland =
-                4 + 10 * smooth(0.5 + mountainNoise.layered(x / 38, worldY / 38))
-            return (
-                lowland +
-                mountainRegion * (upland + mountainRelief(x, worldY, ranges, noise))
-            )
-        })
-    })
-
-    const { wet, regions } = generateWater(elevations, seed, chunkY)
-    const tiles = elevations.map((row, y) => {
-        const seam = y === 0 || y === HEIGHT - 1
-        const worldY = y + offsetY
-        const datum = riverDatum(seed, worldY / stride)
-        return row.map((elevation, x) => {
-            const flooded = wet[y]![x]!
-            const localElevation = elevation - datum
-            const slope = Math.max(
-                Math.abs(elevation - (row[x - 1] ?? elevation)),
-                Math.abs(elevation - (row[x + 1] ?? elevation)),
-                seam ? 0 : Math.abs(elevation - elevations[y - 1]![x]!),
-                seam ? 0 : Math.abs(elevation - elevations[y + 1]![x]!),
-            )
-            const shore =
-                wet[y]![x - 1] ||
-                wet[y]![x + 1] ||
-                (!seam && (wet[y - 1]![x] || wet[y + 1]![x]))
-            const cover = noise.layered(x / 28 + 9, worldY / 28 - 12)
-            const summit = smooth((localElevation - 23 - 3 * cover) / 8)
-            const stone = slope > 1.02 + 0.38 * cover || summit > 0.45
-            const grayRock = Math.max(summit, smooth((slope - 1.25) / 1.1))
-            const detail = noise.layered(x / 6 - 16, worldY / 6 + 7)
-            const [tile, dark, light] = flooded
-                ? ([new WaterTile(), 0x3a493d, 0x8d7d58] as const)
-                : stone
-                  ? ([new StepTile(), 0x383c40, 0x79766e] as const)
-                  : shore
-                    ? ([new SandTile(), 0x736042, 0xa18c63] as const)
-                    : cover > 0.16
-                      ? ([new ForestTile(), 0x22340f, 0x415324] as const)
-                      : ([new MeadowTile(), 0x2b431b, 0x577938] as const)
-
-            const strata = Math.sin(localElevation * 2.1 + detail * 1.6)
-            const tint = smooth(
-                0.49 + 0.64 * detail + 0.44 * cover + (stone ? 0.15 * strata : 0),
-            )
-            tile.height = elevation + 0.045 * detail
-            const color = blendColor(dark, light, tint)
-            tile.color =
-                tile instanceof StepTile
-                    ? blendColor(color, blendColor(0x343b44, 0x81878e, tint), grayRock)
-                    : color
-            if (tile instanceof ForestTile)
-                tile.treeChance = mix(0.025, 0.085, smooth(cover * 1.6))
-            if (tile instanceof StepTile) tile.treeChance = 0
-            return tile
-        })
-    })
-    placeRockFormations(tiles, seed, offsetY)
-
-    // Guarantee a large flat, dry, walkable buildable platform for the full
-    // level-4 settlement at the map centre (where the Guildhall spawns).
+    // The current game uses one complete map. Keep the argument for old callers.
+    void chunkY
+    const random = seededRandom(seed ^ 0x4f1bbcdc)
+    const noise = createTerrainNoise(seed ^ 0x21a7d35b)
     const centerX = Math.floor(WIDTH / 2)
     const centerY = Math.floor(HEIGHT / 2)
-    const platform = createSettlementPlatform(tiles, {
-        centerX,
-        centerY,
-        half: SETTLEMENT_PLATFORM_HALF,
-        waterRegions: regions,
-    })
 
-    return new World(tiles, regions, seed, undefined, undefined, platform)
+    const tiles: TileGrid = Array.from({ length: HEIGHT }, (_, y) =>
+        Array.from({ length: WIDTH }, (_, x) => {
+            const clear = Math.hypot(x - centerX, y - centerY) <= START_CLEAR_RADIUS
+            const cover = noise.layered(x / 28 + 9, y / 28 - 12)
+            const detail = noise.layered(x / 6 - 16, y / 6 + 7)
+            const forest = !clear && cover > 0.12
+            const tile = forest ? new ForestTile() : new MeadowTile()
+            tile.height = 0
+            tile.color = forest
+                ? blendColor(0x22340f, 0x415324, smooth(0.49 + 0.64 * detail + 0.4 * cover))
+                : blendColor(0x2b431b, 0x577938, smooth(0.49 + 0.64 * detail + 0.4 * cover))
+            tile.treeChance = forest ? mix(0.035, 0.085, smooth(cover * 1.6)) : 0.001
+            return tile
+        }),
+    )
+
+    placeRockFormations(tiles, seed, 0)
+
+    // Keep the starting area open. All ground, including rock formations, has
+    // the same elevation. Rocks remain as stone resources, not raised terrain.
+    for (let y = 0; y < HEIGHT; y++) {
+        for (let x = 0; x < WIDTH; x++) {
+            const tile = tiles[y]![x]!
+            tile.height = 0
+            if (Math.hypot(x - centerX, y - centerY) <= START_CLEAR_RADIUS) {
+                const meadow = new MeadowTile()
+                meadow.height = 0
+                meadow.color = blendColor(0x2b431b, 0x577938, 0.58)
+                meadow.treeChance = 0
+                tiles[y]![x] = meadow
+            }
+        }
+    }
+
+    const regions =
+        random() < 0.5
+            ? createFullMapRiver(tiles, random)
+            : createLakes(tiles, random)
+
+    return new World(tiles, regions, seed)
+}
+
+function createFullMapRiver(
+    tiles: TileGrid,
+    random: ReturnType<typeof seededRandom>,
+): WaterRegion[] {
+    const width = tiles[0]!.length
+    const height = tiles.length
+    const horizontal = random() < 0.5
+    const crossSize = horizontal ? height : width
+    const alongSize = horizontal ? width : height
+    const upperBand = random() < 0.5
+    const bandMin = upperBand ? 16 : Math.floor(crossSize * 0.63)
+    const bandMax = upperBand ? Math.floor(crossSize * 0.37) : crossSize - 16
+    const start = random(bandMin, bandMax)
+    const end = random(bandMin, bandMax)
+    const phaseA = random(0, Math.PI * 2)
+    const phaseB = random(0, Math.PI * 2)
+    const amplitude = Math.min(13, (bandMax - bandMin) * 0.24)
+    const sectionCount = 72
+    const sections: RiverSection[] = []
+
+    for (let i = 0; i < sectionCount; i++) {
+        const t = i / (sectionCount - 1)
+        const along = t * (alongSize - 1)
+        const envelope = Math.sin(Math.PI * t)
+        const cross =
+            start +
+            (end - start) * t +
+            amplitude * Math.sin(t * Math.PI * 2 + phaseA) * envelope +
+            amplitude * 0.28 * Math.sin(t * Math.PI * 4 + phaseB) * envelope
+        const boundedCross = Math.max(
+            8,
+            Math.min(crossSize - 9, cross),
+        )
+        const halfWidth = 2.45 + 0.48 * (0.5 + 0.5 * Math.sin(t * 17 + phaseB))
+        sections.push({
+            center: horizontal ? [along, boundedCross] : [boundedCross, along],
+            halfWidth,
+            elevation: WATER_LEVEL,
+        })
+    }
+
+    const edgeDistance = new Float32Array(width * height).fill(Infinity)
+    for (let i = 1; i < sections.length; i++) {
+        const a = sections[i - 1]!
+        const b = sections[i]!
+        const [ax, ay] = a.center
+        const [bx, by] = b.center
+        const dx = bx - ax
+        const dy = by - ay
+        const lengthSquared = dx * dx + dy * dy
+        const radius = Math.max(a.halfWidth, b.halfWidth) + 3
+        const left = Math.max(0, Math.floor(Math.min(ax, bx) - radius))
+        const right = Math.min(width - 1, Math.ceil(Math.max(ax, bx) + radius))
+        const top = Math.max(0, Math.floor(Math.min(ay, by) - radius))
+        const bottom = Math.min(height - 1, Math.ceil(Math.max(ay, by) + radius))
+
+        for (let y = top; y <= bottom; y++) {
+            for (let x = left; x <= right; x++) {
+                const t = Math.max(
+                    0,
+                    Math.min(1, ((x - ax) * dx + (y - ay) * dy) / lengthSquared),
+                )
+                const distance = Math.hypot(x - (ax + t * dx), y - (ay + t * dy))
+                const halfWidth = mix(a.halfWidth, b.halfWidth, t)
+                const index = y * width + x
+                edgeDistance[index] = Math.min(edgeDistance[index]!, distance - halfWidth)
+            }
+        }
+    }
+
+    for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+            const distance = edgeDistance[y * width + x]!
+            if (distance <= 0.35) {
+                const water = new WaterTile()
+                water.height = RIVER_BED
+                water.color = 0x4c7880
+                tiles[y]![x] = water
+            } else if (distance <= 2.4 && tiles[y]![x]!.type !== TileType.Water) {
+                const shore = new SandTile()
+                shore.height = 0
+                shore.color = 0x9b906c
+                shore.treeChance = 0
+                tiles[y]![x] = shore
+            }
+        }
+    }
+
+    return [{ kind: 'river', axis: horizontal ? 'x' : 'y', sections }]
+}
+
+function createLakes(
+    tiles: TileGrid,
+    random: ReturnType<typeof seededRandom>,
+): WaterRegion[] {
+    const width = tiles[0]!.length
+    const height = tiles.length
+    const maxWaterTiles = Math.floor(width * height * MAX_WATER_SHARE)
+    const desiredCount = Math.floor(random(1, 4))
+    const lakes: WaterRegion[] = []
+    const centers: { x: number; y: number; radius: number }[] = []
+    let totalWaterTiles = 0
+
+    for (let attempt = 0; attempt < 180 && lakes.length < desiredCount; attempt++) {
+        const radiusX = random(15, 25)
+        const radiusY = random(12, 20)
+        const x = Math.round(random(radiusX + 8, width - radiusX - 8))
+        const y = Math.round(random(radiusY + 8, height - radiusY - 8))
+        const centerX = Math.floor(width / 2)
+        const centerY = Math.floor(height / 2)
+        if (Math.hypot(x - centerX, y - centerY) < START_CLEAR_RADIUS + Math.max(radiusX, radiusY) + 8)
+            continue
+        if (
+            centers.some(
+                (center) =>
+                    Math.hypot(center.x - x, center.y - y) <
+                    center.radius + Math.max(radiusX, radiusY) + 12,
+            )
+        )
+            continue
+
+        const phase = random(0, Math.PI * 2)
+        const basin: [number, number][] = []
+        for (let row = Math.max(0, y - radiusY - 2); row <= Math.min(height - 1, y + radiusY + 2); row++) {
+            for (let col = Math.max(0, x - radiusX - 2); col <= Math.min(width - 1, x + radiusX + 2); col++) {
+                const dx = (col - x) / radiusX
+                const dy = (row - y) / radiusY
+                const angle = Math.atan2(dy, dx)
+                const outline =
+                    1 +
+                    0.075 * Math.sin(3 * angle + phase) +
+                    0.035 * Math.sin(5 * angle - phase)
+                if (dx * dx + dy * dy <= outline * outline) basin.push([col, row])
+            }
+        }
+
+        if (!basin.length || totalWaterTiles + basin.length > maxWaterTiles) continue
+        const lakeTiles: [number, number][] = []
+        const shoreTiles: [number, number][] = []
+        for (let row = Math.max(0, y - radiusY - 4); row <= Math.min(height - 1, y + radiusY + 4); row++) {
+            for (let col = Math.max(0, x - radiusX - 4); col <= Math.min(width - 1, x + radiusX + 4); col++) {
+                const dx = (col - x) / radiusX
+                const dy = (row - y) / radiusY
+                const angle = Math.atan2(dy, dx)
+                const outline =
+                    1 +
+                    0.075 * Math.sin(3 * angle + phase) +
+                    0.035 * Math.sin(5 * angle - phase)
+                const normalized = Math.sqrt(dx * dx + dy * dy) / outline
+                if (normalized <= 1) lakeTiles.push([col, row])
+                else if (normalized <= 1.16) shoreTiles.push([col, row])
+            }
+        }
+        if (totalWaterTiles + lakeTiles.length > maxWaterTiles) continue
+
+        for (const [col, row] of shoreTiles) {
+            if (tiles[row]![col]!.type === TileType.Water) continue
+            const shore = new SandTile()
+            shore.height = 0
+            shore.color = 0x9b906c
+            shore.treeChance = 0
+            tiles[row]![col] = shore
+        }
+        for (const [col, row] of lakeTiles) {
+            const water = new WaterTile()
+            water.height = RIVER_BED
+            water.color = 0x4c7880
+            tiles[row]![col] = water
+        }
+
+        lakes.push({
+            kind: 'lake',
+            tiles: lakeTiles,
+            elevation: WATER_LEVEL,
+        })
+        centers.push({ x, y, radius: Math.max(radiusX, radiusY) })
+        totalWaterTiles += lakeTiles.length
+    }
+
+    // A fallback keeps the lake map type valid even on an unusually constrained seed.
+    if (!lakes.length) {
+        const x = Math.round(width * 0.24)
+        const y = Math.round(height * 0.28)
+        const lakeTiles: [number, number][] = []
+        for (let row = y - 10; row <= y + 10; row++) {
+            for (let col = x - 13; col <= x + 13; col++) {
+                if (
+                    row >= 0 &&
+                    row < height &&
+                    col >= 0 &&
+                    col < width &&
+                    ((col - x) / 13) ** 2 + ((row - y) / 10) ** 2 <= 1
+                ) {
+                    lakeTiles.push([col, row])
+                }
+            }
+        }
+        for (const [col, row] of lakeTiles) {
+            const water = new WaterTile()
+            water.height = RIVER_BED
+            water.color = 0x4c7880
+            tiles[row]![col] = water
+        }
+        lakes.push({ kind: 'lake', tiles: lakeTiles, elevation: WATER_LEVEL })
+    }
+
+    return lakes
 }
 
 function placeRockFormations(tiles: TileGrid, seed: number, offsetY: number) {
@@ -162,7 +314,6 @@ function placeRockFormations(tiles: TileGrid, seed: number, offsetY: number) {
             const y = top + Math.floor(random(2, spacing - 2))
             if (!place(x, y) || clusterRandom() > 0.45) continue
 
-            // Try neighboring sites around the first rock, with space between footprints.
             const first = Math.floor(clusterRandom(0, offsets.length))
             const target = Math.floor(clusterRandom(1, 3))
             let placed = 0
@@ -178,104 +329,4 @@ function blendColor(dark: number, light: number, tint: number) {
     const channel = (shift: number) =>
         Math.round(mix((dark >> shift) & 255, (light >> shift) & 255, tint)) << shift
     return channel(16) | channel(8) | channel(0)
-}
-
-function createRanges(
-    random: ReturnType<typeof seededRandom>,
-    offsetY: number,
-    mountainCoverage: number,
-) {
-    const count = Math.floor(random(4, 9) * WORLD_TEST_SCALE)
-    const footprint = mix(1, 1.45, mountainCoverage)
-    const elevation = mix(1, 1.5, mountainCoverage)
-    return Array.from(
-        { length: Math.round(count * mix(1, 1.75, mountainCoverage)) },
-        (_, index) => {
-            const angle = random(0, Math.PI * 2)
-            return {
-                x: random(24, WIDTH - 24),
-                y: offsetY + random(24, HEIGHT - 24),
-                cos: Math.cos(angle),
-                sin: Math.sin(angle),
-                length: random(17, 36) * footprint,
-                width: random(12, 24) * footprint,
-                height: (index === 0 ? random(19, 24) : random(8, 19)) * elevation,
-            }
-        },
-    )
-}
-
-function createCliffs(random: ReturnType<typeof seededRandom>, offsetY: number) {
-    return Array.from({ length: Math.floor(random(2, 8) * WORLD_TEST_SCALE) }, () => {
-        const angle = random(0, Math.PI * 2)
-        return {
-            x: random(16, WIDTH - 16),
-            y: offsetY + random(16, HEIGHT - 16),
-            cos: Math.cos(angle),
-            sin: Math.sin(angle),
-            span: random(12, 37),
-            depth: random(12, 26),
-            height: random(4.5, 10),
-            phase: random(0, 40),
-        }
-    })
-}
-
-function cliffRelief(
-    x: number,
-    y: number,
-    cliffs: ReturnType<typeof createCliffs>,
-    noise: TerrainNoise,
-) {
-    let relief = 0
-    for (const cliff of cliffs) {
-        const dx = x - cliff.x
-        const dy = y - cliff.y
-        const along = dx * cliff.cos + dy * cliff.sin
-        const across = -dx * cliff.sin + dy * cliff.cos
-        if (Math.abs(along) >= cliff.span || across < -5 || across >= cliff.depth + 5)
-            continue
-
-        const edge = across - 4 * noise.layered(along / 12, cliff.phase)
-        const face = smooth(edge / 1.5)
-        const back = 1 - smooth((edge - 2) / (cliff.depth - 2))
-        const ends = 1 - smooth((Math.abs(along) / cliff.span - 0.4) / 0.6)
-        relief = Math.max(relief, cliff.height * face * back * ends)
-    }
-    return relief
-}
-
-function mountainRelief(
-    x: number,
-    y: number,
-    ranges: ReturnType<typeof createRanges>,
-    noise: TerrainNoise,
-) {
-    const warpedX = x + 9 * noise.layered(x / 28 + 7, y / 28)
-    const warpedY = y + 8 * noise.layered(x / 28, y / 28 - 6)
-    const roughness = noise.layered(x / 10, y / 10)
-    let relief = 0
-    for (const range of ranges) {
-        const dx = warpedX - range.x
-        const dy = warpedY - range.y
-        const along = (dx * range.cos + dy * range.sin) / range.length
-        const across = (-dx * range.sin + dy * range.cos) / range.width
-        if (Math.abs(along) >= 1.4 || Math.abs(across) >= 1.4) continue
-
-        const ridge = across + roughness * 0.35 + 0.14 * Math.sin(along * 5)
-        const shoulder = smooth(1 - Math.abs(along) / 1.4) * smooth(1 - Math.abs(ridge))
-        const summit =
-            Math.max(0, 1 - 0.95 * Math.abs(along)) *
-            Math.max(0, 1 - 2.1 * Math.abs(ridge))
-        const spur =
-            smooth(1 - Math.abs(along) / 1.4) *
-            Math.max(0, 1 - 1.7 * Math.abs(across - 0.48 * Math.sin(along * 4)))
-        relief = Math.max(
-            relief,
-            range.height *
-                (0.53 * shoulder + 0.72 * summit + 0.18 * spur) *
-                (0.9 + 0.32 * roughness),
-        )
-    }
-    return relief
 }
