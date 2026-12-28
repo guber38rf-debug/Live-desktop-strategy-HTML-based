@@ -2,7 +2,7 @@ import { seededRandom } from '+helpers/random'
 
 import { prepareRockPlacement, type RockSize } from './rockPlacement'
 import { createTerrainNoise, mix, smooth } from './terrainNoise'
-import { ForestTile, MeadowTile, RockTile, SandTile, WaterTile } from './Tile'
+import { ForestTile, MeadowTile, SandTile, WaterTile } from './Tile'
 import { type TileGrid, TileType } from './types'
 import type { RiverSection, WaterRegion } from './water'
 import { World } from './World'
@@ -15,8 +15,6 @@ const WATER_LEVEL = -0.28
 const RIVER_BED = -0.55
 const MAX_WATER_SHARE = 0.15
 const START_CLEAR_RADIUS = 29
-
-type TerrainNoise = ReturnType<typeof createTerrainNoise>
 
 export function generateWorld(seed = DEFAULT_WORLD_SEED, chunkY = 0) {
     // The current game uses one complete map. Keep the argument for old callers.
