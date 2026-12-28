@@ -48,14 +48,14 @@ const SHOWCASE_BOKEH_APERTURE = 0.0025
 const SHOWCASE_BOKEH_MAX_BLUR = 0.011
 const AUTOFOCUS_INTERVAL = 0.075
 const AUTOFOCUS_DAMPING = 24
-const MAX_PIXEL_RATIO = 2
-const MIN_RENDER_SCALE = 0.65
+const MAX_PIXEL_RATIO = 1.5
+const MIN_RENDER_SCALE = 0.5
 const RENDER_SCALE_DOWN_STEP = 0.12
-const RENDER_SCALE_UP_STEP = 0.06
-const RESOLUTION_ADJUST_INTERVAL = 1500
-const SLOW_FRAME_SECONDS = 1 / 46
-const FAST_FRAME_SECONDS = 1 / 58
-const FRAME_TIME_SMOOTHING = 0.05
+const RENDER_SCALE_UP_STEP = 0.04
+const RESOLUTION_ADJUST_INTERVAL = 900
+const SLOW_FRAME_SECONDS = 1 / 28
+const FAST_FRAME_SECONDS = 1 / 40
+const FRAME_TIME_SMOOTHING = 0.12
 
 type StatsWindow = Window & { logStats?: () => void }
 
@@ -89,6 +89,11 @@ export class Renderer {
     private smoothedFrameSeconds = 1 / 60
     private lastFrameTime?: number
     private lastResolutionChange = 0
+   private telemetryLastReportAt = 0
+   private telemetryFrames = 0
+   private telemetryRenderTotal = 0
+   private telemetryRenderMax = 0
+
     private standingSurfaceRenderer?: StandingSurfaceRenderer
     private moveIndicatorRenderer?: MoveIndicatorRenderer
     private ground: GroundRenderer
@@ -439,18 +444,52 @@ export class Renderer {
     }
 
     private animate = (time: number) => {
-        if (this.destroyed) return
-        if (!this.isWindowFocused) {
-            if (time < this.nextUnfocusedFrame) return
-            this.nextUnfocusedFrame = time + 1000 / config.core.unfocusedFpsLimit
-        }
+      if (this.destroyed) return
+      if (!this.isWindowFocused) {
+         if (time < this.nextUnfocusedFrame) return
+         this.nextUnfocusedFrame = time + 1000 / config.core.unfocusedFpsLimit
+      }
 
-        this.updateAdaptiveResolution(time)
-        this.gpu.info.reset()
-        stats.begin()
-        this.render()
-        stats.end()
-    }
+      const started = performance.now()
+      this.updateAdaptiveResolution(time)
+      this.gpu.info.reset()
+      stats.begin()
+      this.render()
+      stats.end()
+
+      const duration = performance.now() - started
+      this.telemetryFrames++
+      this.telemetryRenderTotal += duration
+      this.telemetryRenderMax = Math.max(this.telemetryRenderMax, duration)
+
+      if (!this.telemetryLastReportAt) this.telemetryLastReportAt = time
+
+      if (time - this.telemetryLastReportAt >= 5000) {
+         const info = this.gpu.info
+         const report = {
+            fps: Number((this.telemetryFrames * 1000 / (time - this.telemetryLastReportAt)).toFixed(1)),
+            averageFrameMs: Number((this.telemetryRenderTotal / this.telemetryFrames).toFixed(2)),
+            maxFrameMs: Number(this.telemetryRenderMax.toFixed(2)),
+            triangles: info.render.triangles,
+            drawCalls: info.render.drawCalls,
+            textures: info.memory.textures,
+            geometries: info.memory.geometries,
+            renderScale: Number(this.renderScale.toFixed(2)),
+            pixelRatio: Number((window.devicePixelRatio * this.renderScale).toFixed(2)),
+            resolution: `${this.gpu.domElement.width}x${this.gpu.domElement.height}`,
+            backend: this.gpu.coordinateSystem === WebGPUCoordinateSystem ? 'WebGPU' : 'WebGL2',
+         }
+         void fetch('/__perf', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(report),
+         }).catch(() => {})
+         this.telemetryLastReportAt = time
+         this.telemetryFrames = 0
+         this.telemetryRenderTotal = 0
+         this.telemetryRenderMax = 0
+      }
+   }
 
     /**
      * Lower the internal render resolution when the frame budget is missed and
@@ -462,7 +501,7 @@ export class Renderer {
         // Showcase recordings and paused/throttled frames should not change quality.
         if (this.showcase || previous === undefined) return
         const frameSeconds = (time - previous) / 1000
-        if (frameSeconds <= 0 || frameSeconds > 0.1) return
+        if (frameSeconds <= 0 || frameSeconds > 0.5) return
 
         this.smoothedFrameSeconds +=
             (frameSeconds - this.smoothedFrameSeconds) * FRAME_TIME_SMOOTHING
