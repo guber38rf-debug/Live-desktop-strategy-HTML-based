@@ -3,6 +3,7 @@ import type { Game } from '+game/Game'
 import { Accordion } from '+ui/components/accordion/Accordion'
 import { AccordionItem } from '+ui/components/accordion/AccordionItem'
 import { useTimeoutState } from '+ui/hooks/useTimeoutState'
+import { t } from '+ui/i18n'
 
 import { entries, toPairs } from 'lodash'
 import { useState } from 'react'
@@ -32,7 +33,7 @@ export const ConfigForm = ({ game }: { game: Game }) => {
                             <AccordionItem
                                 key={categoryKey}
                                 value={categoryKey}
-                                label={categoryKey}
+                                label={t(categoryKey)}
                             >
                                 {entries(category).map(([key, definition]) => (
                                     <ConfigItem

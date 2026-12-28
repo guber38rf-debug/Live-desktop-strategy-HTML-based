@@ -8,4 +8,4 @@ export interface TabProps {
     children: ReactNode
 }
 
-export const Tab = ({ children }: TabProps) => <>{children}</>
+export const Tab = ({ children, label }: TabProps) => <>{children}</>

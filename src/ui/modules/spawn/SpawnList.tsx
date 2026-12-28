@@ -3,6 +3,7 @@ import { type HumanPlayer } from '+game/player/HumanPlayer'
 import { ActorType, actorTypesByCategory } from '+game/types'
 import { Button } from '+ui/components/base/Button'
 import { ActorThumbnail } from '+ui/components/icons/ActorThumbnail'
+import { actorName, t } from '+ui/i18n'
 
 import { useEffect, useState } from 'react'
 
@@ -12,19 +13,19 @@ interface SpawnListProps {
 }
 
 const actorLabels: Partial<Record<ActorType, string>> = {
-    [ActorType.StoneWall]: 'Stone Wall',
-    [ActorType.StoneTower]: 'Stone Tower',
-    [ActorType.LargeStoneTower]: 'Large Stone Tower',
-    [ActorType.TimberGate]: 'Timber Gate',
-    [ActorType.StoneGate]: 'Stone Gate',
-    [ActorType.Gallery]: 'Timber Gallery',
-    [ActorType.StoneGallery]: 'Stone Gallery',
-    [ActorType.GalleryStairs]: 'Timber Stairs',
-    [ActorType.TimberSpiralStairs]: 'Timber Spiral Stairs',
-    [ActorType.StoneGalleryStairs]: 'Stone Stairs',
-    [ActorType.SmallRock]: 'Small rock (1 × 1)',
-    [ActorType.MediumRock]: 'Medium rock (2 × 2)',
-    [ActorType.LargeRock]: 'Large rock (3 × 3)',
+    [ActorType.StoneWall]: 'Каменная стена',
+    [ActorType.StoneTower]: 'Каменная башня',
+    [ActorType.LargeStoneTower]: 'Большая каменная башня',
+    [ActorType.TimberGate]: 'Деревянные ворота',
+    [ActorType.StoneGate]: 'Каменные ворота',
+    [ActorType.Gallery]: 'Деревянная галерея',
+    [ActorType.StoneGallery]: 'Каменная галерея',
+    [ActorType.GalleryStairs]: 'Деревянная лестница',
+    [ActorType.TimberSpiralStairs]: 'Деревянная винтовая лестница',
+    [ActorType.StoneGalleryStairs]: 'Каменная лестница',
+    [ActorType.SmallRock]: 'Маленький камень (1 × 1)',
+    [ActorType.MediumRock]: 'Средний камень (2 × 2)',
+    [ActorType.LargeRock]: 'Большой камень (3 × 3)',
 }
 
 const categories = Object.entries(actorTypesByCategory)
@@ -87,27 +88,27 @@ export const SpawnList = ({ game, humanPlayer }: SpawnListProps) => {
             <Button
                 label={
                     removingBuildings
-                        ? '✓ Remove buildings or torches'
-                        : 'Remove buildings or torches'
+                        ? '✓ Удалить здания или факелы'
+                        : 'Удалить здания или факелы'
                 }
                 onClick={() =>
                     humanPlayer.setBuildingRemoval(!humanPlayer.removingBuildings)
                 }
             />
             {removingBuildings && (
-                <div>Click a building or torch to remove it. Press Esc to cancel.</div>
+                <div>Нажмите на здание или факел, чтобы удалить его. Нажмите Esc для отмены.</div>
             )}
             {categories.map(([category, actorTypes]) => (
                 <div key={category} className="flex flex-col gap-2">
                     <h3 className="m-0 text-sm font-semibold text-game-gold">
-                        {category}
+                        {t(category)}
                     </h3>
                     {actorTypes.map((actorType) => (
                         <Button
                             key={actorType}
                             className="justify-start px-2 text-left"
                             icon={<ActorThumbnail type={actorType} />}
-                            label={`${selectedBuilding === actorType ? '✓ ' : ''}${actorLabels[actorType] ?? actorType} (${counts[actorType] ?? 0})`}
+                            label={`${selectedBuilding === actorType ? '✓ ' : ''}${actorLabels[actorType] ?? actorName(actorType)} (${counts[actorType] ?? 0})`}
                             onClick={() => humanPlayer.selectBuilding(actorType)}
                         />
                     ))}

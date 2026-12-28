@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { t } from '+ui/i18n'
 
 interface ButtonProps {
     label: string
@@ -15,6 +16,7 @@ export const Button = ({
     onClick,
     submit,
     className = '',
+    'aria-label': ariaLabel,
     ...props
 }: ButtonProps) => (
     <button
@@ -22,8 +24,9 @@ export const Button = ({
         onClick={onClick}
         type={submit ? 'submit' : 'button'}
         {...props}
+        aria-label={ariaLabel ? t(ariaLabel) : undefined}
     >
         {icon}
-        {label}
+        {t(label)}
     </button>
 )
