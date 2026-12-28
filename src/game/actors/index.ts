@@ -71,12 +71,15 @@ import { DeerActor } from './units/deer/DeerActor'
 import { DeerRenderer } from './units/deer/DeerRenderer'
 import { HumanActor } from './units/human/HumanActor'
 import { HumanRenderer } from './units/human/HumanRenderer'
+import { HeroActor } from './units/human/HeroActor'
+import { HeroRenderer } from './units/human/HeroRenderer'
 
 export const actorRenderers = [
     ConstructionSiteRenderer,
     GuildhallRenderer,
     HouseRenderer,
     HumanRenderer,
+    HeroRenderer,
     WoodCampRenderer,
     HunterHutRenderer,
     FishingHutRenderer,
@@ -205,6 +208,9 @@ export const actorByType: Record<
     [ActorType.Human]: {
         actorClass: HumanActor,
     },
+    [ActorType.Hero]: {
+        actorClass: HeroActor,
+    },
     [ActorType.Torch]: { actorClass: TorchActor },
     [ActorType.Gallows]: { actorClass: GallowsActor },
     [ActorType.WitchPyre]: { actorClass: WitchPyreActor },
@@ -227,7 +233,9 @@ export const actorByType: Record<
 }
 
 export const actorFromJSON = (json: ActorJSON, game: Game, player: Player): Actor => {
-    const ActorClass = actorByType[json.type].actorClass
+    const legacyHero = json.type === ActorType.Human &&
+        Boolean((json as ActorJSON & { isAdventurer?: boolean }).isAdventurer)
+    const ActorClass = legacyHero ? HeroActor : actorByType[json.type].actorClass
     const actor = new ActorClass(game, player)
     actor.fromJSON(json)
     return actor

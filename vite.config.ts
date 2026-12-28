@@ -1,3 +1,4 @@
+import { appendFileSync } from 'node:fs'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
@@ -19,6 +20,7 @@ const performanceTelemetry: Plugin = {
          req.on('end', () => {
             try {
                const report = JSON.parse(body)
+               appendFileSync('/tmp/medieval-game-perf.log', `[GAME PERF] ${JSON.stringify(report)}\n`)
                server.config.logger.info(`[GAME PERF] ${JSON.stringify(report)}`)
                res.statusCode = 204
                res.end()

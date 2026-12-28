@@ -139,7 +139,7 @@ const buildClip = createSwingClip(
 const equipmentSlots: EquipmentSlot[] = ['Hands', 'Armor']
 
 export class HumanRenderer extends WalkableActorRenderer<HumanActor> {
-    public actorType = ActorType.Human
+    public actorType: ActorType = ActorType.Human
 
     protected override getActorLabel(actor: HumanActor) {
         return actor.name
@@ -205,7 +205,7 @@ export class HumanRenderer extends WalkableActorRenderer<HumanActor> {
                 animation.collapse.reset().play()
                 animation.falling = true
                 animation.handVisual = null
-                if (!actor.isAdventurer) this.updateEquipment(actor, model)
+                if (!actor.isAdventurer || actor.type === ActorType.Hero) this.updateEquipment(actor, model)
             }
             animation.mixer.setTime(progress)
         }
@@ -353,7 +353,7 @@ export class HumanRenderer extends WalkableActorRenderer<HumanActor> {
         this.updateProfession()
         for (const actor of this.actorGroupMap.keys()) {
             const model = this.humanModels.get(actor)
-            if (model && !actor.isAdventurer) this.updateEquipment(actor, model)
+            if (model && (!actor.isAdventurer || actor.type === ActorType.Hero)) this.updateEquipment(actor, model)
         }
     }
 

@@ -49,12 +49,12 @@ const SHOWCASE_BOKEH_MAX_BLUR = 0.011
 const AUTOFOCUS_INTERVAL = 0.075
 const AUTOFOCUS_DAMPING = 24
 const MAX_PIXEL_RATIO = 1.5
-const MIN_RENDER_SCALE = 0.5
-const RENDER_SCALE_DOWN_STEP = 0.12
-const RENDER_SCALE_UP_STEP = 0.04
-const RESOLUTION_ADJUST_INTERVAL = 900
-const SLOW_FRAME_SECONDS = 1 / 28
-const FAST_FRAME_SECONDS = 1 / 40
+const MIN_RENDER_SCALE = 0.55
+const RENDER_SCALE_DOWN_STEP = 0.15
+const RENDER_SCALE_UP_STEP = 0.05
+const RESOLUTION_ADJUST_INTERVAL = 1000
+const SLOW_FRAME_SECONDS = 1 / 52
+const FAST_FRAME_SECONDS = 1 / 59
 const FRAME_TIME_SMOOTHING = 0.12
 
 type StatsWindow = Window & { logStats?: () => void }
@@ -64,7 +64,7 @@ export class Renderer {
     private readonly gpu = new WebGPURenderer({
         canvas: this.canvas,
         alpha: false,
-        antialias: true,
+        antialias: false,
         powerPreference: 'high-performance',
         reversedDepthBuffer: true,
     })
@@ -113,6 +113,13 @@ export class Renderer {
     ) {
         // Keep clustered lighting small so the per-fragment light loop and cluster
         // buffers stay light on integrated GPUs. 256 lights is ample for the map.
+        // LOW_GPU_PERFORMANCE_PROFILE
+        config.renderer.terrainGrass = false
+        config.renderer.terrainDecorations = false
+        config.renderer.treeWaving = false
+        config.renderer.shadowType = 'off'
+        config.postProcessing.postprocessingEnabled = false
+        config.postProcessing.bokehEnable = false
         this.gpu.lighting = new ClusteredLighting(256, 64, 12, 12)
         this.gpu.toneMapping = ReinhardToneMapping
         this.gpu.toneMappingExposure = Math.pow(config.renderer.exposure, 4.0)
@@ -501,7 +508,7 @@ export class Renderer {
         // Showcase recordings and paused/throttled frames should not change quality.
         if (this.showcase || previous === undefined) return
         const frameSeconds = (time - previous) / 1000
-        if (frameSeconds <= 0 || frameSeconds > 0.5) return
+        if (frameSeconds <= 0 || frameSeconds > 0.1) return
 
         this.smoothedFrameSeconds +=
             (frameSeconds - this.smoothedFrameSeconds) * FRAME_TIME_SMOOTHING

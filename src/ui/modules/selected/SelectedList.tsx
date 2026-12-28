@@ -23,6 +23,7 @@ import {
 } from '+game/actors/helpers'
 import { type EquipmentSlot, items } from '+game/actors/units/human/equipment'
 import type { HumanActor } from '+game/actors/units/human/HumanActor'
+import { HeroActor } from '+game/actors/units/human/HeroActor'
 import { type Actor } from '+game/core/Actor'
 import type { WoodStorageBuilding } from '+game/core/WoodStorageBuilding'
 import { type HumanPlayer } from '+game/player/HumanPlayer'
@@ -183,7 +184,9 @@ export const SelectedList = ({ humanPlayer, renderer }: SelectedListProps) => {
                                 ? 'Ратуша ' + settlementLevel + ' уровня'
                                 : singleActor instanceof ConstructionSiteActor
                                   ? `${buildingName(singleActor.buildingType)} Construction Site`
-                                  : singleActor.type}
+                                  : singleActor instanceof HeroActor
+                                      ? `${singleActor.name} — ${heroClassLabel(singleActor.adventurerClass)}`
+                                      : singleActor.type}
                         </strong>
                         <span className="text-game-gold tabular-nums">
                             <strong className="font-bold text-game-gold tabular-nums">
@@ -191,6 +194,9 @@ export const SelectedList = ({ humanPlayer, renderer }: SelectedListProps) => {
                             </strong>{' '}
                             HP
                         </span>
+                        {singleActor instanceof HeroActor && (
+                            <HeroDetails hero={singleActor} />
+                        )}
                         {isHumanActor(singleActor) && (
                             <HumanDetails
                                 key={singleActor.id}
@@ -218,7 +224,7 @@ export const SelectedList = ({ humanPlayer, renderer }: SelectedListProps) => {
                         {isGuildhallActor(singleActor) && (
                             <>
                                 <GuildhallFoodStock hall={singleActor} />
-                                <QuestBoard hall={singleActor} />
+                                
                             </>
                         )}
                     </div>
@@ -369,6 +375,46 @@ function buildingName(type: ConstructionType) {
     if (type === ActorType.StoneMine) return 'Stone Mine'
     if (type === ActorType.VegetableGarden) return 'Vegetable Garden'
     return type
+}
+
+function heroClassLabel(heroClass?: string) {
+    const labels: Record<string, string> = {
+        fighter: 'Воин',
+        rogue: 'Разбойник',
+        wizard: 'Маг',
+        cleric: 'Жрец',
+        ranger: 'Следопыт',
+    }
+    return heroClass ? labels[heroClass] ?? heroClass : 'Герой'
+}
+
+const HeroDetails = ({ hero }: { hero: HeroActor }) => {
+    const equipment = useSyncExternalStore(
+        useCallback(
+            (refresh: () => void) =>
+                hero.game.emitter.on('equipmentChanged', ({ data }) => {
+                    if (data === hero) refresh()
+                }),
+            [hero],
+        ),
+        () =>
+            (['Hands', 'Armor'] as const)
+                .flatMap((slot) => {
+                    const id = hero.getEquippedItem(slot)
+                    return id ? [items[id].name] : []
+                })
+                .join(' · ') || 'Нет экипировки',
+    )
+    const stats = hero.attributes
+
+    return (
+        <div className="flex flex-col gap-1">
+            <span className="text-game-gold">Класс: {heroClassLabel(hero.adventurerClass)}</span>
+            <span>Сила: {stats.strength} · Ловкость: {stats.agility}</span>
+            <span>Интеллект: {stats.intelligence} · Выносливость: {stats.vitality}</span>
+            <span>Экипировка: {equipment}</span>
+        </div>
+    )
 }
 
 const HumanDetails = ({ human, player }: { human: HumanActor; player: HumanPlayer }) => {

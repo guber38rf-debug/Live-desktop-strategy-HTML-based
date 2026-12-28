@@ -2,6 +2,7 @@ import { FishingHutActor } from '+game/actors/buildings/fishingHut/FishingHutAct
 import { GuildhallActor } from '+game/actors/buildings/guildhall/GuildhallActor'
 import { HunterHutActor } from '+game/actors/buildings/hunterHut/HunterHutActor'
 import { HumanActor } from '+game/actors/units/human/HumanActor'
+import { HeroActor } from '+game/actors/units/human/HeroActor'
 import { WoodStorageBuilding } from '+game/core/WoodStorageBuilding'
 import type { Game } from '+game/Game'
 import type { HumanPlayer } from '+game/player/HumanPlayer'
@@ -149,7 +150,7 @@ export class RandomEventManager {
         const residents = this.residents()
         const missing = residents[Math.floor(Math.random() * residents.length)]
         if (!missing) return
-        const name = missing.name
+        const name = missing.name || 'Житель'
         const party = this.spawnSearchParty()
         if (party.length !== 5) {
             for (const hero of party) this.game.removeActor(hero)
@@ -237,6 +238,7 @@ export class RandomEventManager {
                 actor.type !== ActorType.Gallows &&
                 actor.type !== ActorType.WitchPyre &&
                 actor.type !== ActorType.Human &&
+                actor.type !== ActorType.Hero &&
                 !actor.isDead(),
         )
         const building = buildings[Math.floor(Math.random() * buildings.length)]
@@ -280,18 +282,19 @@ export class RandomEventManager {
         return undefined
     }
 
-    private spawnSearchParty(): HumanActor[] {
+    private spawnSearchParty(): HeroActor[] {
         const names = ['Воин', 'Плут', 'Волшебник', 'Жрец', 'Следопыт']
         const classes = ['fighter', 'rogue', 'wizard', 'cleric', 'ranger'] as const
-        const heroes: HumanActor[] = []
+        const heroes: HeroActor[] = []
         for (let i = 0; i < names.length; i++) {
             const position = this.findNearHallPosition()
             if (!position) break
-            const hero = this.game.spawnActor(HumanActor, this.player, position)
+            const hero = this.game.spawnActor(HeroActor, this.player, position)
             if (!hero) break
             hero.name = names[i]!
             hero.isAdventurer = true
             hero.adventurerClass = classes[i]
+            hero.initializeHero()
             const [width, height] = this.game.world.getSize()
             let target: Position | undefined
             for (let attempt = 0; attempt < 30; attempt++) {
@@ -313,11 +316,12 @@ export class RandomEventManager {
     private spawnEventPerson(name: string, adventurerClass: 'rogue' | 'wizard') {
         const position = this.findNearHallPosition()
         if (!position) return undefined
-        const actor = this.game.spawnActor(HumanActor, this.player, position)
+        const actor = this.game.spawnActor(HeroActor, this.player, position)
         if (!actor) return undefined
         actor.name = name
         actor.isAdventurer = true
         actor.adventurerClass = adventurerClass
+        actor.initializeHero()
         return actor
     }
 

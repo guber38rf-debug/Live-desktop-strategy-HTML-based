@@ -10,7 +10,7 @@ import type { WoodCampActor } from './buildings/woodCamp/WoodCampActor'
 import { HumanActor } from './units/human/HumanActor'
 
 export const isHumanActor = (actor: Actor): actor is HumanActor => {
-    return actor instanceof HumanActor
+    return actor instanceof HumanActor && actor.type === ActorType.Human && actor.type === ActorType.Human
 }
 
 export const isBuildingActor = (actor: Actor): actor is BuildingActor => {

@@ -41,6 +41,9 @@ export class BuilderProfession extends Profession {
 
     /** Immediately prioritize one construction site and discard stale orders. */
     public forceSite(site: ConstructionSiteActor) {
+        // Do not interrupt a builder that is already working on this site.
+        if (this.activeSiteId === site.id && this.queue.includes(site.id)) return
+
         this.actor.target = undefined
         this.actor.cancelPath()
         this.cancelJob()

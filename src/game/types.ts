@@ -12,6 +12,7 @@ export type Path = PathStep[]
 export enum ActorType {
     Empty = 'Empty',
     Human = 'Human',
+    Hero = 'Hero',
 
     Guildhall = 'Guildhall',
     House = 'House',
@@ -51,7 +52,7 @@ export enum ActorType {
 }
 
 export const actorTypesByCategory = {
-    Unit: [ActorType.Human, ActorType.Boar, ActorType.Deer],
+    Unit: [ActorType.Human, ActorType.Hero, ActorType.Boar, ActorType.Deer],
     Building: [
         ActorType.Guildhall,
         ActorType.House,

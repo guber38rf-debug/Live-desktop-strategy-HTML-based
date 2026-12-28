@@ -40,7 +40,7 @@ export type AdventurerClass = 'fighter' | 'rogue' | 'wizard' | 'cleric' | 'range
 export class HumanActor extends WalkableActor {
     public isAdventurer = false
     public adventurerClass?: AdventurerClass
-    public type = ActorType.Human
+    public type: ActorType = ActorType.Human
     public name = generateHumanName()
     public maxHp = config.human.hp
     private equipment: Equipment = { Hands: null, Armor: null }
