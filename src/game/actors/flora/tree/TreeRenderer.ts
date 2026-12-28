@@ -124,15 +124,25 @@ export class TreeRenderer implements Renderable {
 
     public group = new Group()
     private dummy = new Object3D()
-    private batches = [0, 1, 2, 3].map((branchCount) => {
-        const { trunk, crown, detailedCrown, leanAxis } = createTreeModel(branchCount)
-        return {
-            trunk: new TreeBatch(this.group, trunk, this.boughMaterial),
-            crown: new TreeBatch(this.group, crown, this.coronaMaterial),
-            detailedCrown: new TreeBatch(this.group, detailedCrown, this.coronaMaterial),
-            leanAxis,
-        }
-    })
+    // Procedural geometry is kept only for non-browser tests.
+    // The game uses the authored GLB assets and never creates temporary trees.
+    private batches =
+        typeof window === 'undefined'
+            ? [0, 1, 2, 3].map((branchCount) => {
+                  const { trunk, crown, detailedCrown, leanAxis } =
+                      createTreeModel(branchCount)
+                  return {
+                      trunk: new TreeBatch(this.group, trunk, this.boughMaterial),
+                      crown: new TreeBatch(this.group, crown, this.coronaMaterial),
+                      detailedCrown: new TreeBatch(
+                          this.group,
+                          detailedCrown,
+                          this.coronaMaterial,
+                      ),
+                      leanAxis,
+                  }
+              })
+            : []
     private modelBatches: Record<TreeModelKind, TreeBatch[]> = {
         pine: [],
         broadleaf: [],
@@ -208,7 +218,7 @@ export class TreeRenderer implements Renderable {
                 this.replaceWithModel(instance, kind)
             }
         } catch (error) {
-            console.warn('Tree GLB loading failed; using procedural trees.', error)
+            console.warn('Tree GLB loading failed; trees will remain hidden.', error)
         }
     }
 
@@ -235,8 +245,6 @@ export class TreeRenderer implements Renderable {
         const seed = Math.floor(tree.seed)
         const size = treeSizes[seed % treeSizes.length]!
         const branchCount = Math.floor(seed / treeSizes.length) % this.batches.length
-        const { trunk, crown, detailedCrown, leanAxis } = this.batches[branchCount]!
-        const canopy = size > 1 ? detailedCrown : crown
         const rnd = seededRandom(tree.seed)
         const scale = size * config.renderer.tileSize
         const treeScale = new Vector3(
@@ -250,16 +258,19 @@ export class TreeRenderer implements Renderable {
             rnd(-Math.PI, Math.PI),
             rnd(-0.5, 0.5) * tilt,
         )
+        const slots: [TreeBatch, TreeSlot][] = []
+        const fallback = this.batches[branchCount]
+        if (fallback) {
+            const canopy = size > 1 ? fallback.detailedCrown : fallback.crown
+            slots.push([fallback.trunk, fallback.trunk.add(tree)])
+            slots.push([canopy, canopy.add(tree)])
+        }
         const instance: TreeInstance = {
             tree,
-            slots: [
-                [trunk, trunk.add(tree)],
-                [canopy, canopy.add(tree)],
-            ],
+            slots,
             rotation,
             scale: treeScale,
-            // Each tree owns its axis; GLB replacement may reset it.
-            leanAxis: leanAxis.clone(),
+            leanAxis: fallback?.leanAxis.clone() ?? new Vector3(),
             height: this.game.world.getTile(tree.position).height,
         }
         this.trees.set(tree, instance)
