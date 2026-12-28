@@ -244,7 +244,7 @@ export class TreeRenderer implements Renderable {
         // Use separate digits of the saved seed for size and branch count.
         const seed = Math.floor(tree.seed)
         const size = treeSizes[seed % treeSizes.length]!
-        const branchCount = Math.floor(seed / treeSizes.length) % this.batches.length
+        const branchCount = Math.floor(seed / treeSizes.length) % 4
         const rnd = seededRandom(tree.seed)
         const scale = size * config.renderer.tileSize
         const treeScale = new Vector3(
