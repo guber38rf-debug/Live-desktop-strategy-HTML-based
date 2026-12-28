@@ -4,19 +4,78 @@ import { type Actor } from '+game/core/Actor'
 import { BuildingActor, type BuildingActorJSON } from '+game/core/BuildingActor'
 import { BuilderProfession } from '+game/professions/BuilderProfession'
 import { ProfessionType } from '+game/professions/types'
-import { ActorType } from '+game/types'
+import { type ActorBlueprint, ActorType } from '+game/types'
 
 import { buildingBlueprints } from './blueprints'
-import { constructionCosts, type ConstructionType } from './costs'
+import { constructionCosts, type ConstructionType, isConstructionType } from './costs'
+import {
+    getScaffoldLayout,
+    getScaffoldStyle,
+    isValidScaffoldLayout,
+    type ScaffoldLayout,
+} from './scaffolding'
+import {
+    type ConstructionStageId,
+    getConstructionStage,
+    getConstructionVisualState,
+} from './stages'
 
 export class ConstructionSiteActor extends BuildingActor {
     public type = ActorType.ConstructionSite
     public buildingType: ConstructionType = ActorType.House
     public deliveredWood = 0
 
+    private scaffoldCache?: ScaffoldLayout
+    private scaffoldBase?: {
+        blueprint: ActorBlueprint
+        seed: number
+        type: ConstructionType
+    }
+
     public setBuildingType(type: ConstructionType) {
+        if (this.buildingType !== type) this.clearScaffoldCache()
         this.buildingType = type
         this.blueprint = buildingBlueprints[type]
+    }
+
+    public get constructionProgress() {
+        const cost = constructionCosts[this.buildingType]
+        if (!(cost > 0)) return 0
+        return Math.max(0, Math.min(1, this.deliveredWood / cost))
+    }
+
+    public get stage(): ConstructionStageId {
+        return getConstructionStage(this.constructionProgress)
+    }
+
+    public get visualState() {
+        return getConstructionVisualState(this.constructionProgress)
+    }
+
+    public getScaffoldLayout() {
+        const base = this.scaffoldBase
+        if (
+            this.scaffoldCache &&
+            base &&
+            base.blueprint === this.blueprint &&
+            base.seed === this.seed &&
+            base.type === this.buildingType
+        ) {
+            return this.scaffoldCache
+        }
+        const layout = getScaffoldLayout(this.buildingType, this.blueprint, this.seed)
+        this.scaffoldCache = layout
+        this.scaffoldBase = {
+            blueprint: this.blueprint,
+            seed: this.seed,
+            type: this.buildingType,
+        }
+        return layout
+    }
+
+    private clearScaffoldCache() {
+        this.scaffoldCache = undefined
+        this.scaffoldBase = undefined
     }
 
     public get remainingWood() {
@@ -90,16 +149,44 @@ export class ConstructionSiteActor extends BuildingActor {
             ...super.toJSON(),
             buildingType: this.buildingType,
             deliveredWood: this.deliveredWood,
+            constructionStage: this.stage,
+            progress: this.constructionProgress,
+            scaffold: this.getScaffoldLayout(),
         }
     }
 
     public fromJSON(json: ConstructionSiteJSON) {
         super.fromJSON(json)
-        this.setBuildingType(json.buildingType)
+        const type = isConstructionType(json.buildingType as ActorType)
+            ? json.buildingType
+            : ActorType.House
+        this.setBuildingType(type)
+        const cost = constructionCosts[type]
+        this.deliveredWood = Number.isFinite(json.deliveredWood)
+            ? Math.max(0, Math.min(cost, json.deliveredWood))
+            : 0
+
+        this.clearScaffoldCache()
+        const saved = json.scaffold
+        if (
+            isValidScaffoldLayout(saved) &&
+            saved.seed === this.seed &&
+            saved.style === getScaffoldStyle(type)
+        ) {
+            this.scaffoldCache = { ...saved }
+            this.scaffoldBase = {
+                blueprint: this.blueprint,
+                seed: this.seed,
+                type: this.buildingType,
+            }
+        }
     }
 }
 
 interface ConstructionSiteJSON extends BuildingActorJSON {
     buildingType: ConstructionType
     deliveredWood: number
+    constructionStage?: ConstructionStageId
+    progress?: number
+    scaffold?: ScaffoldLayout
 }

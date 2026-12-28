@@ -222,7 +222,9 @@ export class HumanRenderer extends WalkableActorRenderer<HumanActor> {
 
         const modelUrl = actor.isAdventurer && actor.adventurerClass
             ? adventurerModelUrls[actor.adventurerClass]
-            : humanModelUrl
+            : actor.gender === 'female'
+                ? new URL('./models/medieval_peasant.glb', import.meta.url).href
+                : humanModelUrl
 
         loadRawGLTF(modelUrl).then((gltf) => {
             if (this.getActorGroup(actor) !== group) {

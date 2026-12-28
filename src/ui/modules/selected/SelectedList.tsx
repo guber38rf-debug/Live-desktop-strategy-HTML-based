@@ -700,6 +700,7 @@ interface QuestTaskView {
     result: string
     heroes: { name: string; level: number }[]
     successfulQuests: number
+    missingHeroes?: number
 }
 
 const QuestBoard = ({ hall }: { hall: GuildhallActor }) => {
@@ -725,6 +726,7 @@ const QuestBoard = ({ hall }: { hall: GuildhallActor }) => {
             result: quest.result,
             heroes: quest.heroes ?? [],
             successfulQuests: quest.successfulQuests ?? 0,
+            missingHeroes: quest.missingHeroes ?? 0,
             availableQuests: quest.availableQuests ?? [],
         })
     })
@@ -757,6 +759,7 @@ const QuestBoard = ({ hall }: { hall: GuildhallActor }) => {
         completed: 'Задание выполнено',
         failed: 'Задание провалено',
         'group-dead': 'Группа погибла',
+        'partial-death': 'Частичная гибель отряда',
         retreated: 'Группа отступила',
     }
 
@@ -774,6 +777,24 @@ const QuestBoard = ({ hall }: { hall: GuildhallActor }) => {
                     {task.isActive ? (
                         <>
                             <span>Группа: {task.groupSize} героев</span>
+                            {(task.status === 'partial-death' ||
+                                (task.missingHeroes ?? 0) > 0) && (
+                                <>
+                                    <span>
+                                        В строю: {(task.heroes ?? []).length} /{' '}
+                                        {task.groupSize}
+                                    </span>
+                                    <span>
+                                        Не хватает героев:{' '}
+                                        {task.missingHeroes ??
+                                            Math.max(
+                                                0,
+                                                task.groupSize -
+                                                    (task.heroes ?? []).length,
+                                            )}
+                                    </span>
+                                </>
+                            )}
                             <span>
                                 Успешных походов: {task.successfulQuests}
                             </span>
@@ -804,6 +825,18 @@ const QuestBoard = ({ hall }: { hall: GuildhallActor }) => {
                                     До прибытия новой группы:{' '}
                                     {Math.ceil(
                                         Number(task.retryCooldownRealMs) / 1000,
+                                    )}{' '}
+                                    сек.
+                                </span>
+                            )}
+                            {task.status === 'partial-death' && (
+                                <span>
+                                    До прибытия пополнения:{' '}
+                                    {Math.ceil(
+                                        Math.max(
+                                            0,
+                                            Number(task.retryCooldownRealMs),
+                                        ) / 1000,
                                     )}{' '}
                                     сек.
                                 </span>

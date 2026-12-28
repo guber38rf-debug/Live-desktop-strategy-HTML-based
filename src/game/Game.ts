@@ -24,7 +24,7 @@ import {
     isWalkableActor,
 } from './actors/helpers'
 import { RockActor } from './actors/RockActor'
-import type { HumanActor } from './actors/units/human/HumanActor'
+import { HumanActor } from './actors/units/human/HumanActor'
 import { type Actor, type ActorClass, type ActorJSON } from './core/Actor'
 import { type BuildingActor } from './core/BuildingActor'
 import { buildingSurfaces } from './core/buildingSurfaces'
@@ -89,6 +89,7 @@ export class Game {
     /** Time represented by the current tick. */
     public deltaMs = 0
     private clockMinutes = 8 * 60
+    private initialPopulationChecked = false
     /** Real milliseconds elapsed toward the next daily morale loss. */
     public moraleDayElapsedMs = 0
     private actorTickDepth = 0
@@ -211,9 +212,14 @@ export class Game {
         const previous = this.clockMinutes
         const next = previous + elapsedMs / REAL_MS_PER_GAME_MINUTE
         this.setTimeOfDay(next)
+        if (Number.isFinite(deltaMs) && deltaMs > 0) {
+            this.ensureInitialPopulation()
+            this.processFamilySchedule(previous, deltaMs)
+        }
         if (elapsedMs > 0) {
             this.processMoraleDecay(elapsedMs)
             this.processNutrition(previous, elapsedMs)
+            this.processAging(elapsedMs)
         }
         for (const [id, corpse] of this.corpses) {
             corpse.ageMs += Math.max(0, deltaMs)
@@ -259,6 +265,236 @@ export class Game {
                 if (this.getActorById(actor.id) !== actor) continue
                 actor.morale = Math.max(0, actor.morale - MORALE_DECAY_PER_DAY)
                 this.emitter.emit('moraleChanged', actor)
+            }
+        }
+    }
+
+    
+    private ensureInitialPopulation(): void {
+        if (this.initialPopulationChecked) return
+
+        const guildhall = this.actors.find(isGuildhallActor)
+        if (!guildhall) return
+
+        const residents = this.actors.filter(
+            (actor): actor is HumanActor =>
+                isHumanActor(actor) && !actor.isAdventurer && !actor.isDead(),
+        )
+        let maleCount = residents.filter(actor => actor.gender === 'male').length
+        let femaleCount = residents.filter(actor => actor.gender === 'female').length
+
+        if (maleCount >= 4 && femaleCount >= 4) {
+            this.initialPopulationChecked = true
+            return
+        }
+
+        const positions: Position[] = []
+        for (let radius = 5; radius <= 16 && positions.length < 8 - Math.max(0, maleCount - 4) - Math.max(0, femaleCount - 4); radius++) {
+            for (let x = -radius; x <= radius; x++) {
+                for (const y of [-radius, radius]) {
+                    const position: Position = [
+                        Math.round(guildhall.position[0] + x),
+                        Math.round(guildhall.position[1] + y),
+                    ]
+                    const tile = this.world.hasTile(position)
+                    if (
+                        tile?.canWalk &&
+                        !this.actors.some(actor =>
+                            actor.position[0] === position[0] &&
+                            actor.position[1] === position[1]
+                        ) &&
+                        !positions.some(([px, py]) => px === position[0] && py === position[1])
+                    ) positions.push(position)
+                }
+            }
+            for (let y = -radius + 1; y < radius; y++) {
+                for (const x of [-radius, radius]) {
+                    const position: Position = [
+                        Math.round(guildhall.position[0] + x),
+                        Math.round(guildhall.position[1] + y),
+                    ]
+                    const tile = this.world.hasTile(position)
+                    if (
+                        tile?.canWalk &&
+                        !this.actors.some(actor =>
+                            actor.position[0] === position[0] &&
+                            actor.position[1] === position[1]
+                        ) &&
+                        !positions.some(([px, py]) => px === position[0] && py === position[1])
+                    ) positions.push(position)
+                }
+            }
+        }
+
+        const maleNames = ['Иван', 'Пётр', 'Михаил', 'Алексей']
+        const femaleNames = ['Мария', 'Анна', 'Дарья', 'Алиса']
+
+        for (const position of positions) {
+            if (maleCount < 4) {
+                const resident = this.spawnActor(HumanActor, guildhall.player, position)
+                if (resident) {
+                    resident.gender = 'male'
+                    resident.name = maleNames[maleCount]
+                    resident.setHome(guildhall)
+                    maleCount++
+                    continue
+                }
+            }
+
+            if (femaleCount < 4) {
+                const resident = this.spawnActor(HumanActor, guildhall.player, position)
+                if (resident) {
+                    resident.gender = 'female'
+                    resident.name = femaleNames[femaleCount]
+                    resident.setHome(guildhall)
+                    femaleCount++
+                }
+            }
+        }
+
+        this.initialPopulationChecked = maleCount >= 4 && femaleCount >= 4
+    }
+
+    private processFamilySchedule(previousMinute: number, deltaMs: number): void {
+        const endMinute = previousMinute + deltaMs / REAL_MS_PER_GAME_MINUTE
+        const firstDay = Math.floor(previousMinute / DAY_MINUTES) * DAY_MINUTES
+
+        for (let day = firstDay; day <= endMinute; day += DAY_MINUTES) {
+            const dawn = day + 6 * 60
+            const night = day + 18 * 60
+
+            if (dawn > previousMinute && dawn <= endMinute) {
+                this.processFamilyBirths()
+            }
+            if (night > previousMinute && night <= endMinute) {
+                this.processFamilyNight()
+            }
+        }
+    }
+
+    private familyFoodPortionsAvailable(player: Player): number {
+        const stock = this.getFoodStock(player)
+        return (
+            Math.floor((stock.meat ?? 0) / 25) +
+            Math.floor((stock.fish ?? 0) / 25) +
+            Math.floor((stock.vegetables ?? 0) / 25)
+        )
+    }
+
+    private withdrawFamilyFoodPortion(player: Player): boolean {
+        const stock = this.getFoodStock(player)
+        for (const kind of ['meat', 'fish', 'vegetables'] as const) {
+            if ((stock[kind] ?? 0) < 25) continue
+            this.withdrawFood(player, kind, 25)
+            return true
+        }
+        return false
+    }
+
+    private processFamilyNight(): void {
+        const residents = this.actors.filter(
+            (actor): actor is HumanActor =>
+                isHumanActor(actor) &&
+                !actor.isDead() &&
+                !actor.isAdventurer &&
+                actor.canWork,
+        )
+
+        // Existing couples need 25 food units per partner.
+        for (const woman of residents) {
+            if (woman.gender !== 'female' || !woman.spouseId) continue
+            const man = this.getActorById(woman.spouseId)
+            if (
+                !isHumanActor(man) ||
+                man.isDead() ||
+                man.gender !== 'male' ||
+                man.player !== woman.player ||
+                man.spouseId !== woman.id
+            ) continue
+
+            if (this.familyFoodPortionsAvailable(woman.player) < 2) continue
+            if (!this.withdrawFamilyFoodPortion(woman.player)) continue
+            if (!this.withdrawFamilyFoodPortion(woman.player)) continue
+            woman.pendingChildBirth = true
+        }
+
+        // Pair unpartnered adults of the same settlement.
+        const men = residents.filter(person =>
+            person.gender === 'male' && !person.spouseId
+        )
+        const women = residents.filter(person =>
+            person.gender === 'female' && !person.spouseId
+        )
+
+        for (const man of men) {
+            const index = women.findIndex(
+                woman => woman.player === man.player && !woman.spouseId
+            )
+            if (index < 0) continue
+
+            const woman = women[index]
+            if (this.familyFoodPortionsAvailable(man.player) < 2) continue
+            if (!this.withdrawFamilyFoodPortion(man.player)) continue
+            if (!this.withdrawFamilyFoodPortion(man.player)) continue
+
+            man.setSpouse(woman)
+            woman.setSpouse(man)
+            woman.pendingChildBirth = true
+            women.splice(index, 1)
+        }
+    }
+
+    private processFamilyBirths(): void {
+        const mothers = this.actors.filter(
+            (actor): actor is HumanActor =>
+                isHumanActor(actor) &&
+                !actor.isDead() &&
+                actor.gender === 'female' &&
+                actor.pendingChildBirth,
+        )
+
+        const guildhall = this.actors.find(
+            actor => isGuildhallActor(actor) && !actor.isDead()
+        )
+
+        for (const mother of mothers) {
+            const father = mother.spouseId
+                ? this.getActorById(mother.spouseId)
+                : undefined
+
+            if (
+                !isHumanActor(father) ||
+                father.isDead() ||
+                father.spouseId !== mother.id
+            ) {
+                mother.pendingChildBirth = false
+                continue
+            }
+
+            const child = this.spawnActor(HumanActor, mother.player, mother.position)
+            if (!child) continue
+
+            child.ageGameMs = 0
+            child.pendingChildBirth = false
+            const home = mother.home ?? guildhall
+            if (home) child.setHome(home)
+            mother.pendingChildBirth = false
+        }
+    }
+
+private processAging(deltaMs: number): void {
+        if (!(deltaMs > 0)) return
+
+        for (const actor of [...this.actors]) {
+            if (
+                !isHumanActor(actor) ||
+                actor.isAdventurer ||
+                actor.isDead() ||
+                this.getActorById(actor.id) !== actor
+            ) continue
+
+            if (actor.advanceAge(deltaMs)) {
+                actor.death()
             }
         }
     }

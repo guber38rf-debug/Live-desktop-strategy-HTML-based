@@ -14,6 +14,7 @@ import { isSamePosition } from '+helpers/math'
 import {
     applyLevelBonus,
     createHeroGroup,
+    DEFAULT_HERO_CLASSES,
     DEFAULT_HERO_NAMES,
     FIRST_QUEST_DURATION_GAME_MS,
     HERO_GROUP_RETRY_REAL_MS,
@@ -34,8 +35,10 @@ const SKELETON_COUNT = 5
 const BASE_SURVIVAL_CHANCE = 0.7
 const BASE_AVOID_RETREAT_CHANCE = 0.65
 const BASE_SKELETON_KILL_CHANCE = 0.75
+const BASE_PARTIAL_DEATH_CHANCE = 0.15
 const GROUP_DEPARTURE_DELAY_REAL_MS = 5000
 const PATH_RETRY_TICKS = 2
+const VALID_HERO_CLASSES = ['fighter', 'rogue', 'wizard', 'cleric', 'ranger'] as const
 
 type AdventurerPhase =
     | 'none'
@@ -80,6 +83,20 @@ export class QuestManager {
             quest.retryCooldownRealMs = remaining
 
             if (remaining <= 0) {
+                this.startQuest()
+            } else {
+                this.game.emitter.emit('questChanged')
+            }
+            return
+        }
+
+        if (quest.status === 'partial-death') {
+            const remaining = Math.max(0, quest.retryCooldownRealMs - realDelta)
+            quest.retryCooldownRealMs = remaining
+
+            if (remaining <= 0) {
+                this.replenishHeroGroup(quest)
+                this.completeActiveQuest(quest)
                 this.startQuest()
             } else {
                 this.game.emitter.emit('questChanged')
@@ -154,6 +171,7 @@ export class QuestManager {
     private ensureQuestGroup(quest: QuestState) {
         quest.heroes = this.normalizeHeroes(quest.heroes)
         quest.groupSize = HERO_GROUP_SIZE
+        quest.missingHeroes = Math.max(0, HERO_GROUP_SIZE - quest.heroes.length)
         quest.successfulQuests = Number.isFinite(quest.successfulQuests)
             ? Math.max(0, Math.floor(quest.successfulQuests))
             : 0
@@ -171,29 +189,39 @@ export class QuestManager {
     }
 
     private normalizeHeroes(storedHeroes: unknown): QuestHero[] {
-        const stored = Array.isArray(storedHeroes) ? storedHeroes : []
-        const heroes: QuestHero[] = createHeroGroup()
-
-        for (let index = 0; index < HERO_GROUP_SIZE; index++) {
-            const hero = stored[index] as Partial<QuestHero> | undefined
-            if (!hero) continue
-            const fallback = createHeroGroup()[index]!
-            const validClasses = ['fighter', 'rogue', 'wizard', 'cleric', 'ranger'] as const
-            heroes[index] = {
-                name:
-                    typeof hero.name === 'string' && hero.name.trim()
-                        ? hero.name
-                        : DEFAULT_HERO_NAMES[index]!,
-                level: Number.isFinite(hero.level)
-                    ? Math.max(HERO_STARTING_LEVEL, Math.floor(hero.level!))
-                    : HERO_STARTING_LEVEL,
-                class: validClasses.includes(hero.class as QuestHero['class'])
-                    ? (hero.class as QuestHero['class'])
-                    : fallback.class,
-            }
+        if (!Array.isArray(storedHeroes) || storedHeroes.length === 0) {
+            return createHeroGroup()
         }
 
-        return heroes
+        const fallbackGroup = createHeroGroup()
+        const heroes: QuestHero[] = []
+
+        for (
+            let index = 0;
+            index < Math.min(storedHeroes.length, HERO_GROUP_SIZE);
+            index++
+        ) {
+            const raw = storedHeroes[index]
+            if (!raw || typeof raw !== 'object') continue
+            const hero = raw as Partial<QuestHero> & Record<string, unknown>
+            const { name, level, class: heroClass, ...extra } = hero
+            const fallback = fallbackGroup[index] ?? fallbackGroup[0]!
+            heroes.push({
+                ...extra,
+                name:
+                    typeof name === 'string' && name.trim()
+                        ? name
+                        : fallback.name,
+                level: Number.isFinite(level)
+                    ? Math.max(HERO_STARTING_LEVEL, Math.floor(level!))
+                    : HERO_STARTING_LEVEL,
+                class: VALID_HERO_CLASSES.includes(heroClass as QuestHero['class'])
+                    ? (heroClass as QuestHero['class'])
+                    : fallback.class,
+            })
+        }
+
+        return heroes.length ? heroes : createHeroGroup()
     }
 
     private createTaskFromTemplate(
@@ -216,6 +244,7 @@ export class QuestManager {
             heroes: heroes.map((hero) => ({ ...hero })),
             successfulQuests,
             costGold: template.costGold,
+            missingHeroes: Math.max(0, HERO_GROUP_SIZE - heroes.length),
         }
     }
 
@@ -224,6 +253,7 @@ export class QuestManager {
         const raw = entry as Partial<QuestTask>
         const template = QUEST_TEMPLATES.find((item) => item.id === raw.id)
         if (!template) return undefined
+        const heroes = this.normalizeHeroes(raw.heroes)
 
         return {
             id: template.id,
@@ -248,11 +278,12 @@ export class QuestManager {
             elapsedGameMs: 0,
             retryCooldownRealMs: 0,
             result: typeof raw.result === 'string' ? raw.result : '',
-            heroes: this.normalizeHeroes(raw.heroes),
+            heroes,
             successfulQuests: Number.isFinite(raw.successfulQuests)
                 ? Math.max(0, Math.floor(raw.successfulQuests!))
                 : 0,
             costGold: template.costGold,
+            missingHeroes: Math.max(0, HERO_GROUP_SIZE - heroes.length),
         }
     }
 
@@ -312,10 +343,13 @@ export class QuestManager {
     }
 
     private syncGroupToAvailableQuests(quest: QuestState) {
+        const missingHeroes = Math.max(0, HERO_GROUP_SIZE - quest.heroes.length)
+        quest.missingHeroes = missingHeroes
         for (const task of quest.availableQuests ?? []) {
             task.heroes = quest.heroes.map((hero) => ({ ...hero }))
             task.successfulQuests = quest.successfulQuests
             task.groupSize = HERO_GROUP_SIZE
+            task.missingHeroes = missingHeroes
         }
     }
 
@@ -334,6 +368,7 @@ export class QuestManager {
         quest.heroes = task.heroes.map((hero) => ({ ...hero }))
         quest.successfulQuests = task.successfulQuests
         quest.costGold = task.costGold
+        quest.missingHeroes = Math.max(0, HERO_GROUP_SIZE - quest.heroes.length)
         quest.expeditionStage = undefined
         quest.pendingResult = undefined
         quest.pendingKilled = undefined
@@ -399,6 +434,7 @@ export class QuestManager {
             'failed',
             'retreated',
             'group-dead',
+            'partial-death',
         ]
 
         quest.expeditionLog = stored
@@ -408,34 +444,41 @@ export class QuestManager {
             )
             .slice(0, MAX_EXPEDITION_LOG_ENTRIES)
             .map((entry) => {
-                const storedHeroes = Array.isArray(entry.heroes) ? entry.heroes : []
-                const heroes: QuestHero[] = Array.from(
-                    { length: HERO_GROUP_SIZE },
-                    (_, index) => {
-                        const hero = storedHeroes[index]
-                        return {
-                            name:
-                                typeof hero?.name === 'string' && hero.name.trim()
-                                    ? hero.name
-                                    : DEFAULT_HERO_NAMES[index]!,
-                            level: Number.isFinite(hero?.level)
-                                ? Math.max(
-                                      HERO_STARTING_LEVEL,
-                                      Math.floor(hero!.level),
-                                  )
-                                : HERO_STARTING_LEVEL,
-                            class: hero && ['fighter', 'rogue', 'wizard', 'cleric', 'ranger'].includes(hero.class)
-                                ? hero.class
-                                : createHeroGroup()[index]!.class,
-                        }
-                    },
-                )
+                const heroes = this.normalizeHeroes(entry.heroes)
+                const result = validResults.includes(entry.result)
+                    ? entry.result
+                    : 'failed'
+                const fallbackDead =
+                    result === 'group-dead'
+                        ? HERO_GROUP_SIZE
+                        : result === 'partial-death'
+                          ? Math.max(0, HERO_GROUP_SIZE - heroes.length)
+                          : 0
+                const fallbackSurviving =
+                    result === 'group-dead'
+                        ? 0
+                        : result === 'partial-death'
+                          ? heroes.length
+                          : HERO_GROUP_SIZE
+                const deadHeroes = Number.isFinite(entry.deadHeroes)
+                    ? Math.max(
+                          0,
+                          Math.min(HERO_GROUP_SIZE, Math.floor(entry.deadHeroes!)),
+                      )
+                    : fallbackDead
+                const survivingHeroes = Number.isFinite(entry.survivingHeroes)
+                    ? Math.max(
+                          0,
+                          Math.min(
+                              HERO_GROUP_SIZE,
+                              Math.floor(entry.survivingHeroes!),
+                          ),
+                      )
+                    : fallbackSurviving
 
                 return {
                     title: typeof entry.title === 'string' ? entry.title : '',
-                    result: validResults.includes(entry.result)
-                        ? entry.result
-                        : 'failed',
+                    result,
                     rewardGold: Number.isFinite(entry.rewardGold)
                         ? Math.max(0, Math.floor(entry.rewardGold))
                         : 0,
@@ -443,6 +486,8 @@ export class QuestManager {
                     successfulQuests: Number.isFinite(entry.successfulQuests)
                         ? Math.max(0, Math.floor(entry.successfulQuests))
                         : 0,
+                    deadHeroes,
+                    survivingHeroes,
                 }
             })
     }
@@ -451,7 +496,13 @@ export class QuestManager {
         quest: QuestState,
         result: QuestExpeditionResult,
         rewardGold: number,
+        counts?: { deadHeroes: number; survivingHeroes: number },
     ) {
+        const deadHeroes =
+            counts?.deadHeroes ?? (result === 'group-dead' ? HERO_GROUP_SIZE : 0)
+        const survivingHeroes =
+            counts?.survivingHeroes ??
+            (result === 'group-dead' ? 0 : quest.heroes.length)
         quest.expeditionLog = [
             {
                 title: quest.title,
@@ -459,6 +510,8 @@ export class QuestManager {
                 rewardGold,
                 heroes: quest.heroes.map((hero) => ({ ...hero })),
                 successfulQuests: quest.successfulQuests,
+                deadHeroes,
+                survivingHeroes,
             },
             ...quest.expeditionLog,
         ].slice(0, MAX_EXPEDITION_LOG_ENTRIES)
@@ -573,6 +626,7 @@ export class QuestManager {
     private spawnAdventurers(
         player: Player,
         spawnPositions: Position[],
+        expectedCount = HERO_GROUP_SIZE,
     ): boolean {
         const quest = this.game.questState
         if (!quest) return false
@@ -581,7 +635,7 @@ export class QuestManager {
         this.spawnPositions.clear()
 
         for (const position of spawnPositions) {
-            if (this.adventurers.length >= HERO_GROUP_SIZE) break
+            if (this.adventurers.length >= expectedCount) break
 
             const hero = this.game.spawnActor(HumanActor, player, position)
             if (!hero) continue
@@ -594,7 +648,7 @@ export class QuestManager {
             this.spawnPositions.set(hero.id, [position[0], position[1]])
         }
 
-        if (this.adventurers.length !== HERO_GROUP_SIZE) {
+        if (this.adventurers.length !== expectedCount) {
             this.removeAdventurers()
             return false
         }
@@ -638,14 +692,19 @@ export class QuestManager {
         return true
     }
 
-    private spawnEdgeGroup(player: Player, hall: GuildhallActor): boolean {
-        const spawnPositions = this.findEdgeSpawnPositions(hall, HERO_GROUP_SIZE)
+    private spawnEdgeGroup(
+        player: Player,
+        hall: GuildhallActor,
+        expectedCount = HERO_GROUP_SIZE,
+    ): boolean {
+        if (expectedCount <= 0) return false
+        const spawnPositions = this.findEdgeSpawnPositions(hall, expectedCount)
         if (!spawnPositions) return false
 
         this.removeAdventurers()
         this.phase = 'travelingToHall'
         if (
-            !this.spawnAdventurers(player, spawnPositions) ||
+            !this.spawnAdventurers(player, spawnPositions, expectedCount) ||
             !this.assignGatherTargets(hall)
         ) {
             this.removeAdventurers()
@@ -663,6 +722,17 @@ export class QuestManager {
         if (!hall || !player) return false
 
         this.ensureQuestGroup(quest)
+        if (quest.heroes.length < HERO_GROUP_SIZE) {
+            quest.missingHeroes = HERO_GROUP_SIZE - quest.heroes.length
+            if (quest.status === 'available') {
+                quest.status = 'partial-death'
+                quest.retryCooldownRealMs = Math.max(
+                    quest.retryCooldownRealMs,
+                    HERO_GROUP_RETRY_REAL_MS,
+                )
+            }
+            return false
+        }
         if (!this.spawnEdgeGroup(player, hall)) return false
 
         quest.status = 'in-progress'
@@ -992,6 +1062,7 @@ export class QuestManager {
             quest.retryCooldownRealMs = HERO_GROUP_RETRY_REAL_MS
             this.recordExpedition(quest, 'group-dead', 0)
             quest.heroes = createHeroGroup()
+            quest.missingHeroes = 0
             quest.successfulQuests = 0
             this.syncGroupToAvailableQuests(quest)
             quest.result =
@@ -1009,6 +1080,13 @@ export class QuestManager {
             let killed = 0
             for (let i = 0; i < SKELETON_COUNT; i++) {
                 if (Math.random() < killChance) killed++
+            }
+
+            if (
+                Math.random() < BASE_PARTIAL_DEATH_CHANCE &&
+                this.resolvePartialDeath(quest)
+            ) {
+                return
             }
 
             quest.pendingKilled = killed
@@ -1032,6 +1110,97 @@ export class QuestManager {
         }
 
         this.game.emitter.emit('questChanged')
+    }
+
+    private resolvePartialDeath(quest: QuestState): boolean {
+        const roster = quest.heroes.length ? quest.heroes : createHeroGroup()
+        const maxDead = Math.min(HERO_GROUP_SIZE - 1, roster.length - 1)
+        if (maxDead < 1) return false
+
+        const deadCount = Math.min(
+            maxDead,
+            1 + Math.floor(Math.random() * maxDead),
+        )
+        const aliveIndices = new Set(roster.map((_, index) => index))
+
+        for (let lost = 0; lost < deadCount; lost++) {
+            const remaining = [...aliveIndices]
+            const pickIndex = Math.min(
+                remaining.length - 1,
+                Math.floor(Math.random() * remaining.length),
+            )
+            aliveIndices.delete(remaining[pickIndex]!)
+        }
+
+        const survivors = roster
+            .filter((_, index) => aliveIndices.has(index))
+            .map((hero) => ({ ...hero }))
+
+        quest.heroes = survivors
+        quest.missingHeroes = Math.max(0, HERO_GROUP_SIZE - survivors.length)
+        quest.status = 'partial-death'
+        quest.expeditionStage = undefined
+        quest.pendingResult = undefined
+        quest.pendingKilled = undefined
+        quest.retryCooldownRealMs = HERO_GROUP_RETRY_REAL_MS
+        this.recordExpedition(quest, 'partial-death', 0, {
+            deadHeroes: deadCount,
+            survivingHeroes: survivors.length,
+        })
+        this.syncGroupToAvailableQuests(quest)
+        quest.result =
+            `Частичная гибель отряда: погибло героев: ${deadCount}, выжило: ${survivors.length}. ` +
+            `Выжившие вернулись в поселение и ожидают пополнения: не хватает ${quest.missingHeroes} героев.`
+
+        const hall = this.getQuestGuildhall()
+        const player = this.getAdventurerPlayer()
+        if (
+            hall &&
+            player &&
+            !this.spawnEdgeGroup(player, hall, survivors.length)
+        ) {
+            this.phase = 'none'
+        }
+        this.phase = 'none'
+
+        this.game.emitter.emit('questChanged')
+        return true
+    }
+
+    private replenishHeroGroup(quest: QuestState): number {
+        const missing = Math.max(0, HERO_GROUP_SIZE - quest.heroes.length)
+        if (missing === 0) {
+            quest.missingHeroes = 0
+            return 0
+        }
+
+        const newcomers = createHeroGroup()
+        const slots: Array<QuestHero | undefined> = Array.from(
+            { length: HERO_GROUP_SIZE },
+            () => undefined,
+        )
+        const unmatched: QuestHero[] = []
+
+        for (const hero of quest.heroes) {
+            const slot = DEFAULT_HERO_CLASSES.indexOf(hero.class)
+            if (slot >= 0 && !slots[slot]) {
+                slots[slot] = { ...hero }
+            } else {
+                unmatched.push({ ...hero })
+            }
+        }
+
+        for (let index = 0; index < HERO_GROUP_SIZE; index++) {
+            if (slots[index]) continue
+            slots[index] = unmatched.shift() ?? { ...newcomers[index]! }
+        }
+
+        quest.heroes = slots
+            .filter((hero): hero is QuestHero => !!hero)
+            .map((hero) => ({ ...hero }))
+        quest.missingHeroes = Math.max(0, HERO_GROUP_SIZE - quest.heroes.length)
+        this.syncGroupToAvailableQuests(quest)
+        return missing
     }
 
     private completeReturnedQuest() {

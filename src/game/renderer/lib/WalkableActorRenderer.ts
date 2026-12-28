@@ -93,7 +93,7 @@ export abstract class WalkableActorRenderer<
                 1,
             )
             const [x, y] = this.getMovementCenter(actor)
-            const tile = this.game.world.getTile(actor.position)
+            const tile = this.getTileAt(actor.position)
 
             const tileX = x * config.renderer.tileSize
             const tileY = y * config.renderer.tileSize

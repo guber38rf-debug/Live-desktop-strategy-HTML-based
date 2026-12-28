@@ -133,6 +133,16 @@ export const { config, resetConfig, saveConfig } = createConfig({
         attackDamage: 5,
         color: colorInput(0x225c43),
     },
+
+    dragon: {
+        hp: 700,
+        fireDamagePerTick: 12,
+        fireRangeTiles: 1.2,
+        attackHeightTiles: 10,
+        cruiseHeightTiles: 14,
+        enterHeightTiles: 12,
+        speedTilesPerTick: 0.25,
+    },
 })
 
 // Existing settings can still contain the previous default.

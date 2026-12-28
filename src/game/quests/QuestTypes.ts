@@ -1,12 +1,26 @@
+import type { HeroAttributes } from '+game/actors/units/human/HeroActor'
 import type { AdventurerClass } from '+game/actors/units/human/HumanActor'
+import type { Equipment } from '+game/actors/units/human/equipment'
 
 export type QuestStatus =
-    'available' | 'in-progress' | 'completed' | 'failed' | 'group-dead' | 'retreated'
+    | 'available'
+    | 'in-progress'
+    | 'completed'
+    | 'failed'
+    | 'group-dead'
+    | 'partial-death'
+    | 'retreated'
 
 export interface QuestHero {
     name: string
     level: number
     class: AdventurerClass
+    /** Optional individual hero stats, preserved across sorties and saves. */
+    heroAttributes?: HeroAttributes
+    /** Alias used by some hero views for the same individual stats. */
+    attributes?: HeroAttributes
+    /** Optional individual equipment, preserved across sorties and saves. */
+    equipment?: Equipment
 }
 
 export type QuestExpeditionResult =
@@ -14,6 +28,7 @@ export type QuestExpeditionResult =
     | 'failed'
     | 'retreated'
     | 'group-dead'
+    | 'partial-death'
 
 export interface QuestExpeditionLogEntry {
     title: string
@@ -21,6 +36,10 @@ export interface QuestExpeditionLogEntry {
     rewardGold: number
     heroes: QuestHero[]
     successfulQuests: number
+    /** Number of heroes lost during this expedition. */
+    deadHeroes?: number
+    /** Number of heroes who returned from this expedition. */
+    survivingHeroes?: number
 }
 
 export interface QuestTask {
@@ -38,6 +57,8 @@ export interface QuestTask {
     heroes: QuestHero[]
     successfulQuests: number
     costGold: number
+    /** Vacant slots in the current five-hero party. */
+    missingHeroes?: number
     expeditionStage?: 'arrival' | 'waiting' | 'active' | 'returning' | 'payment'
     pendingResult?: QuestExpeditionResult
     pendingKilled?: number
@@ -131,7 +152,7 @@ export const DEFAULT_HERO_NAMES = [
     'Следопыт',
 ] as const
 
-const DEFAULT_HERO_CLASSES: readonly AdventurerClass[] = [
+export const DEFAULT_HERO_CLASSES: readonly AdventurerClass[] = [
     'fighter',
     'rogue',
     'wizard',

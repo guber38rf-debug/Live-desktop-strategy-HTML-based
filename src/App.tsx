@@ -2,6 +2,7 @@ import { FloraSpawner } from '+game/actors/flora/FloraSpawner'
 import { FishingHutActor } from '+game/actors/buildings/fishingHut/FishingHutActor'
 import { hasWoodStorage, isGuildhallActor, isHunterHutActor } from '+game/actors/helpers'
 import { Game, type GameJSON } from '+game/Game'
+import { HeroActor } from '+game/actors/units/human/HeroActor'
 import { SettlementAI } from '+game/ai/SettlementAI'
 import { RandomEventManager } from '+game/events/RandomEventManager'
 import { QuestManager } from '+game/quests/QuestManager'
@@ -36,6 +37,7 @@ import {
     Cog,
     FilePlus,
     Fish,
+    Heart,
     FolderOpen,
     Gamepad2,
     Mountain,
@@ -67,6 +69,7 @@ function App() {
     const [gameMenuOpen, setGameMenuOpen] = useState(false)
     const [randomEventMessage, setRandomEventMessage] = useState<string>()
     const interactionsRef = useRef<InteractionsManager | undefined>(undefined)
+    const randomEventsRef = useRef<RandomEventManager | undefined>(undefined)
 
     const [forceReloadCount, setForceReloadCount] = useState(0)
     const forceReload = () => setForceReloadCount((v) => v + 1)
@@ -135,6 +138,7 @@ function App() {
         const settlementAI = isShowcase ? undefined : new SettlementAI(game, humanPlayer)
         const questManager = isShowcase ? undefined : new QuestManager(game)
         const randomEvents = isShowcase || !settlementAI ? undefined : new RandomEventManager(game, humanPlayer, settlementAI)
+        randomEventsRef.current = randomEvents
         setRenderer(undefined)
         setRendererFailed(false)
         setStarted(false)
@@ -182,6 +186,7 @@ function App() {
         return () => {
             cancelled = true
             interactionsRef.current = undefined
+            if (randomEventsRef.current === randomEvents) randomEventsRef.current = undefined
             randomEvents?.destroy()
             questManager?.destroy()
             settlementAI?.destroy()
@@ -243,7 +248,15 @@ function App() {
                     onOpenMenu={() => setGameMenuOpen(true)}
                 />
             )}
-            {!isShowcase && <ExpeditionJournal game={game} />}
+            {!isShowcase && (
+                <ExpeditionJournal
+                    game={game}
+                    onTriggerEvent={(eventId) => randomEventsRef.current?.triggerForTesting(eventId)}
+                    onTriggerBirds={() => {
+                        if (renderer?.game === game) renderer.triggerBirdFlockForTesting()
+                    }}
+                />
+            )}
             {!isShowcase && !gameMenuOpen && (
                 <div className="game-selection-hud">
                     <SelectedList
@@ -428,6 +441,7 @@ const SettlementStatus = ({
                 [
                     'actorAdded',
                     'actorRemoved',
+                    'moraleChanged',
                     'started',
                     'woodStockChanged',
                     'stoneStockChanged',
@@ -449,7 +463,30 @@ const SettlementStatus = ({
         () =>
             game
                 .findActorsByType(ActorType.Human)
-                .filter((actor) => actor.player === humanPlayer).length,
+                .filter(
+                    (actor) =>
+                        actor.player === humanPlayer &&
+                        !(actor instanceof HeroActor),
+                ).length,
+    )
+
+    const morale = useSyncExternalStore(
+        subscribe,
+        () => {
+            const residents = game
+                .findActorsByType(ActorType.Human)
+                .filter(
+                    actor =>
+                        actor.player === humanPlayer &&
+                        !actor.isAdventurer &&
+                        !actor.isDead(),
+                )
+            if (residents.length === 0) return 0
+            return Math.round(
+                residents.reduce((total, actor) => total + actor.morale, 0) /
+                    residents.length,
+            )
+        },
     )
 
     const wood = useSyncExternalStore(subscribe, () =>
@@ -537,6 +574,27 @@ const SettlementStatus = ({
                 </span>
                 <span className="max-[540px]:sr-only">Население:</span>
                 <strong className="font-semibold text-game-gold">{population}</strong>
+            </span>
+            <span
+                className="inline-flex items-center gap-2"
+                title="Средняя мораль всех живых жителей поселения"
+                aria-label={`Довольство населения: ${morale}%`}
+            >
+                <span className="inline-flex text-game-gold">
+                    <Heart size={16} aria-hidden="true" />
+                </span>
+                <span className="max-[540px]:sr-only">Довольство:</span>
+                <strong
+                    className={`font-semibold ${
+                        morale >= 70
+                            ? 'text-green-400'
+                            : morale >= 40
+                              ? 'text-yellow-400'
+                              : 'text-red-400'
+                    }`}
+                >
+                    {morale}%
+                </strong>
             </span>
             <span className="inline-flex items-center gap-2">
                 <span className="inline-flex text-game-gold">

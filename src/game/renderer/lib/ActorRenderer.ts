@@ -4,7 +4,7 @@ import { ACTOR_MODEL_OBJECT3D_NAME } from '+game/const'
 import { type Actor } from '+game/core/Actor'
 import { type Game } from '+game/Game'
 import { type HumanPlayer } from '+game/player/HumanPlayer'
-import { ActorType, type ClockInfo, Position } from '+game/types'
+import { ActorType, type ClockInfo, type Position } from '+game/types'
 import { type Tile } from '+game/world/Tile'
 import { multiplyPosition, rotationIndexToDeg } from '+helpers/math'
 import { updateObjectPosition } from '+helpers/three'
@@ -271,9 +271,21 @@ export abstract class ActorRenderer<TActor extends Actor> extends BasicRenderer 
         return this.actorGroupMap.get(actor)
     }
 
+    protected getTileAt(position: Position) {
+        const world = this.game.world
+        const direct = world.hasTile(position)
+        if (direct) return direct
+        const [width, height] = world.getSize()
+        const clamped: Position = [
+            Math.max(0, Math.min(width - 1, Math.round(position[0]))),
+            Math.max(0, Math.min(height - 1, Math.round(position[1]))),
+        ]
+        return world.hasTile(clamped) ?? world.getTile([0, 0])
+    }
+
     protected onAddActor(actor: TActor) {
         if (this.getActorGroup(actor)) return
-        const tile = this.game.world.getTile(actor.position)
+        const tile = this.getTileAt(actor.position)
 
         const { group, interactionShape } = this.createActorModel(actor, tile)
 
@@ -378,7 +390,7 @@ export abstract class ActorRenderer<TActor extends Actor> extends BasicRenderer 
 
     protected updatePosition(clockInfo: ClockInfo) {
         this.actorGroupMap.forEach((group, actor) => {
-            const tile = this.game.world.getTile(actor.position)
+            const tile = this.getTileAt(actor.position)
             updateObjectPosition(group, actor.position, tile.height)
         })
     }

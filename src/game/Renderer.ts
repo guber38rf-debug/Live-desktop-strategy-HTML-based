@@ -23,6 +23,7 @@ import { type Actor } from './core/Actor'
 import { RTSCamera } from './core/RTSCamera'
 import { type Game } from './Game'
 import { type HumanPlayer } from './player/HumanPlayer'
+import { BirdRenderer } from './renderer/BirdRenderer'
 import { EnvironmentRenderer } from './renderer/EnvironmentRenderer'
 import { GamePostProcessing } from './renderer/GamePostProcessing'
 import { GroundRenderer } from './renderer/GroundRenderer'
@@ -380,6 +381,15 @@ export class Renderer {
         return this.focusDistance
     }
 
+    public triggerBirdFlockForTesting(): boolean {
+        const birdRenderer = this.basicRendererList.find(
+            (renderer): renderer is BirdRenderer => renderer instanceof BirdRenderer,
+        )
+        if (!birdRenderer) return false
+        birdRenderer.spawnFlockForTesting()
+        return true
+    }
+
     private loadRenderers() {
         this.addBasicRenderer(this.ground)
         if (!this.showcase) {
@@ -392,6 +402,7 @@ export class Renderer {
         }
         this.addBasicRenderer(this.environment, false)
         this.addBasicRenderer(this.water, false)
+        this.addBasicRenderer(new BirdRenderer(this.game))
 
         basicRenderers.forEach((BasicRenderer) => {
             this.addBasicRenderer(new BasicRenderer(this.game))

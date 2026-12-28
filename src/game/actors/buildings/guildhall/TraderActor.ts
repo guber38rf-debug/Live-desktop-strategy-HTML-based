@@ -10,6 +10,9 @@ import { type GuildhallActor } from './GuildhallActor'
 /** Maximum resource units a single trader can carry. */
 export const TRADER_CAPACITY = 50
 
+/** Untouchable settlement reserve. Traders may sell only resources above it. */
+export const TRADE_RESERVE = 150
+
 /** Gold paid per unit of each resource. */
 export const TRADE_RATES = {
     vegetables: 10,
@@ -296,12 +299,16 @@ export class TraderActor extends WalkableActor {
 
             const available =
                 kind === 'meat'
-                    ? hall.meatStock
+                    ? Math.max(0, hall.meatStock - TRADE_RESERVE)
                     : kind === 'vegetables'
-                      ? hall.vegetableStock
+                      ? Math.max(0, hall.vegetableStock - TRADE_RESERVE)
                       : kind === 'fish'
-                      ? fishHuts.reduce((sum, hut) => sum + hut.fishStock, 0)
-                      : Math.max(0, hall.stoneStock - 100)
+                      ? Math.max(
+                            0,
+                            fishHuts.reduce((sum, hut) => sum + hut.fishStock, 0) -
+                                TRADE_RESERVE,
+                        )
+                      : Math.max(0, hall.stoneStock - TRADE_RESERVE)
 
             const rate = TRADE_RATES[kind]
             const availableUnits = Number.isFinite(available)

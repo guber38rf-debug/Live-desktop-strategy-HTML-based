@@ -18,12 +18,14 @@ export class BuildingModel {
     private source?: Object3D[]
     private readonly sharedPrimitives = new Map<number, BuildingPrimitive[]>()
     public readonly ready: Promise<void>
+    public readonly usesVariant: boolean
 
     constructor(
         model: Promise<Group>,
         public readonly levels: readonly BuildingLevel[] = [{ distanceInTiles: 0 }],
         private readonly configureVariant?: (seed: number) => (node: Object3D) => boolean,
     ) {
+        this.usesVariant = Boolean(configureVariant)
         this.ready = model.then((root) => {
             this.source = levels.map(({ node }) => {
                 if (node === undefined) return root

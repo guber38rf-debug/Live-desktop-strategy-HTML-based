@@ -13,6 +13,10 @@ export class BuildingBatch {
     private scratch = new Matrix4()
     private dirty = false
 
+    public get size() {
+        return this.slots.length
+    }
+
     constructor(
         private parent: Object3D,
         private source: BuildingPrimitive['mesh'],

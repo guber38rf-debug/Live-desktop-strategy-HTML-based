@@ -24,25 +24,61 @@ function matchesStep(a: PathStep, b: PathStep) {
     return a.x === b.x && a.y === b.y && a.surface === b.surface
 }
 
-const humanNames = [
+const maleHumanNames = [
     'Иван', 'Пётр', 'Михаил', 'Алексей', 'Никита',
     'Фёдор', 'Григорий', 'Андрей', 'Степан', 'Егор',
+]
+
+const femaleHumanNames = [
     'Мария', 'Анна', 'Дарья', 'Алиса', 'Екатерина',
     'Софья', 'Елена', 'Ольга', 'Ирина', 'Варвара',
 ]
 
-function generateHumanName() {
-    return humanNames[Math.floor(Math.random() * humanNames.length)]
+function generateHumanName(gender: HumanGender) {
+    const names = gender === 'female' ? femaleHumanNames : maleHumanNames
+    return names[Math.floor(Math.random() * names.length)]
 }
 
 export type AdventurerClass = 'fighter' | 'rogue' | 'wizard' | 'cleric' | 'ranger'
+export type HumanGender = 'male' | 'female'
+
+export const HUMAN_LIFESPAN_DAYS = 10
+export const HUMAN_CHILDHOOD_DAYS = 1
 
 export class HumanActor extends WalkableActor {
     public isAdventurer = false
     public adventurerClass?: AdventurerClass
     public type: ActorType = ActorType.Human
-    public name = generateHumanName()
+    public gender: HumanGender = Math.random() < 0.5 ? 'male' : 'female'
+    public name = generateHumanName(this.gender)
+    /** Age measured in in-game milliseconds since birth. */
+    public ageGameMs = HUMAN_CHILDHOOD_DAYS * 24 * 60 * 2000
+    /** ID of the current spouse, if any. */
+    public spouseId?: string
+    pendingChildBirth?: boolean
     public maxHp = config.human.hp
+
+    public get ageDays(): number {
+        return this.ageGameMs / (24 * 60 * 2000)
+    }
+
+    public get isChild(): boolean {
+        return this.ageDays < HUMAN_CHILDHOOD_DAYS
+    }
+
+    public get canWork(): boolean {
+        return !this.isChild
+    }
+
+    public advanceAge(deltaMs: number): boolean {
+        if (!Number.isFinite(deltaMs) || deltaMs <= 0) return false
+        this.ageGameMs += deltaMs
+        return this.ageDays >= HUMAN_LIFESPAN_DAYS
+    }
+
+    public setSpouse(spouse: HumanActor | undefined): void {
+        this.spouseId = spouse?.id
+    }
     private equipment: Equipment = { Hands: null, Armor: null }
     public lastAction?: { kind: HumanAction; origin: Position; target: Position }
     public profession?: Profession
@@ -79,6 +115,10 @@ export class HumanActor extends WalkableActor {
             this.move()
             return
         }
+        if (!this.canWork) {
+            this.walkAround()
+            return
+        }
         if (this.updateRecruitment()) return
 
         if (this.tavernVisit) {
@@ -87,6 +127,12 @@ export class HumanActor extends WalkableActor {
         }
 
         if (this.tryVisitTavern()) return
+
+        // Residents rest at night. Combat tasks remain active.
+        if (this.game.isNight && !this.target && !this.profession?.controlsCombat) {
+            this.walkAround()
+            return
+        }
 
         if (this.profession?.controlsCombat) {
             void this.profession.tick()
@@ -103,10 +149,17 @@ export class HumanActor extends WalkableActor {
     public override death() {
         this.cancelTavernVisit()
         this.cancelRecruitment()
+        
+        const spouse = this.spouseId ? this.game.getActorById(this.spouseId) : undefined
+        if (spouse instanceof HumanActor && spouse.spouseId === this.id) {
+            spouse.setSpouse(undefined)
+        }
+        this.spouseId = undefined
         super.death()
     }
 
     public orderProfessionFrom(building: BuildingActor) {
+        if (!this.canWork) return false
         if (!building.canAssignWorker(this) || !building.recruitment) return false
         if (this.recruitmentOrder?.buildingId === building.id) return true
         this.cancelTavernVisit()
@@ -209,6 +262,8 @@ export class HumanActor extends WalkableActor {
     }
 
     public setProfession(profession: Profession, savedEquipment?: Equipment) {
+        if (!this.canWork) return
+        if (this.gender === 'female' && profession.type !== ProfessionType.Farmer) return
         this.cancelTavernVisit()
         this.cancelRecruitment()
         if (
@@ -314,6 +369,10 @@ export class HumanActor extends WalkableActor {
         return {
             ...json,
             name: this.name,
+            gender: this.gender,
+            ageGameMs: this.ageGameMs,
+            spouseId: this.spouseId,
+            pendingChildBirth: this.pendingChildBirth,
             isAdventurer: this.isAdventurer,
             adventurerClass: this.adventurerClass,
             equipment: { ...this.equipment },
@@ -328,6 +387,10 @@ export class HumanActor extends WalkableActor {
     public fromJSON({
         profession,
         name,
+        gender,
+        ageGameMs,
+        spouseId,
+        pendingChildBirth,
         isAdventurer,
         adventurerClass,
         equipment,
@@ -339,7 +402,13 @@ export class HumanActor extends WalkableActor {
         ...json
     }: HumanActorJSON) {
         super.fromJSON(json)
+        this.pendingChildBirth = pendingChildBirth ?? false
         this.name = name || this.name
+        this.gender = gender === 'female' ? 'female' : 'male'
+        this.ageGameMs = Number.isFinite(ageGameMs)
+            ? Math.max(0, Number(ageGameMs))
+            : HUMAN_CHILDHOOD_DAYS * 24 * 60 * 2000
+        this.spouseId = typeof spouseId === 'string' ? spouseId : undefined
         this.isAdventurer = !!isAdventurer
         this.adventurerClass = (
             ['fighter', 'rogue', 'wizard', 'cleric', 'ranger'] as const
@@ -552,6 +621,9 @@ export class HumanActor extends WalkableActor {
 
 export interface HumanActorJSON extends WalkableActorJSON {
     name?: string
+    gender?: HumanGender
+    ageGameMs?: number
+    spouseId?: string
     isAdventurer?: boolean
     adventurerClass?: AdventurerClass
     equipment?: Equipment

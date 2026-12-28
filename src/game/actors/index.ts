@@ -73,6 +73,8 @@ import { HumanActor } from './units/human/HumanActor'
 import { HumanRenderer } from './units/human/HumanRenderer'
 import { HeroActor } from './units/human/HeroActor'
 import { HeroRenderer } from './units/human/HeroRenderer'
+import { SkeletonActor } from './units/skeleton/SkeletonActor'
+import { SkeletonRenderer } from './units/skeleton/SkeletonRenderer'
 
 export const actorRenderers = [
     ConstructionSiteRenderer,
@@ -103,6 +105,7 @@ export const actorRenderers = [
     StoneGalleryStairsRenderer,
     BoarRenderer,
     DeerRenderer,
+    SkeletonRenderer,
     TorchRenderer,
     GallowsRenderer,
     WitchPyreRenderer,
@@ -229,6 +232,9 @@ export const actorByType: Record<
     [ActorType.Trader]: { actorClass: TraderActor },
     [ActorType.Deer]: {
         actorClass: DeerActor,
+    },
+    [ActorType.Skeleton]: {
+        actorClass: SkeletonActor,
     },
 }
 

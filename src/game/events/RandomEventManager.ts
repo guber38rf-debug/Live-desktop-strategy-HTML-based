@@ -20,6 +20,16 @@ type ResourceStock = {
     withdraw: (amount: number) => number
 }
 
+export type RandomEventTestId =
+    | 'ancientRuins'
+    | 'refugeeArrives'
+    | 'missingResident'
+    | 'thievesArrive'
+    | 'fire'
+    | 'epidemic'
+    | 'witchArrives'
+    | 'attackWarning'
+
 export class RandomEventManager {
     private destroyed = false
 
@@ -72,6 +82,35 @@ export class RandomEventManager {
         if (state.elapsedGameMs < state.nextEventGameMs) return
         state.nextEventGameMs += GAME_DAY_MS
         this.triggerRandomEvent()
+    }
+
+    public triggerForTesting(eventId: RandomEventTestId): void {
+        switch (eventId) {
+            case 'ancientRuins':
+                this.ancientRuins()
+                break
+            case 'refugeeArrives':
+                this.refugeeArrives()
+                break
+            case 'missingResident':
+                this.missingResident()
+                break
+            case 'thievesArrive':
+                this.thievesArrive()
+                break
+            case 'fire':
+                this.fire()
+                break
+            case 'epidemic':
+                this.epidemic()
+                break
+            case 'witchArrives':
+                this.witchArrives()
+                break
+            case 'attackWarning':
+                this.attackWarning()
+                break
+        }
     }
 
     private triggerRandomEvent() {

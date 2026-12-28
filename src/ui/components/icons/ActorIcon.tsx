@@ -10,6 +10,7 @@ import {
     Landmark,
     Mountain,
     PawPrint,
+    Skull,
     Sprout,
     Swords,
     TreePine,
@@ -54,6 +55,7 @@ const icons = {
     [ActorType.LargeRock]: Mountain,
     [ActorType.Boar]: PawPrint,
     [ActorType.Deer]: PawPrint,
+    [ActorType.Skeleton]: Skull,
     [ActorType.Trader]: UserRound,
 } satisfies Record<ActorType, typeof UserRound | null>
 

@@ -48,11 +48,19 @@ export enum ActorType {
     LargeRock = 'LargeRock',
     Boar = 'Boar',
     Deer = 'Deer',
+    Skeleton = 'Skeleton',
     Trader = 'Trader',
+    Dragon = 'Dragon',
 }
 
 export const actorTypesByCategory = {
-    Unit: [ActorType.Human, ActorType.Hero, ActorType.Boar, ActorType.Deer],
+    Unit: [
+        ActorType.Human,
+        ActorType.Hero,
+        ActorType.Boar,
+        ActorType.Deer,
+        ActorType.Skeleton,
+    ],
     Building: [
         ActorType.Guildhall,
         ActorType.House,

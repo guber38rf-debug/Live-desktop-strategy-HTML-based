@@ -1,5 +1,6 @@
 import type { Game } from '+game/Game'
 import type { QuestState } from '+game/quests/QuestTypes'
+import type { RandomEventTestId } from '+game/events/RandomEventManager'
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
@@ -43,6 +44,7 @@ const formatGameTime = (milliseconds: number) => {
 
 const getStatus = (quest: QuestState) => {
     if (quest.status === 'group-dead') return 'Группа погибла'
+    if (quest.status === 'partial-death') return 'Отряд ждёт пополнения'
     if (quest.status === 'completed') return 'Выполнено'
     if (quest.status === 'failed') return 'Провалено'
     if (quest.status === 'retreated') return 'Отступление'
@@ -63,7 +65,17 @@ const getStatus = (quest: QuestState) => {
     }
 }
 
-export const ExpeditionJournal = ({ game }: { game: Game }) => {
+type ExpeditionJournalProps = {
+    game: Game
+    onTriggerEvent: (eventId: RandomEventTestId) => void
+    onTriggerBirds: () => void
+}
+
+export const ExpeditionJournal = ({
+    game,
+    onTriggerEvent,
+    onTriggerBirds,
+}: ExpeditionJournalProps) => {
     const [events, setEvents] = useState<RandomEventEntry[]>([])
     const eventsRef = useRef<RandomEventEntry[]>([])
     const nextEventId = useRef(1)
@@ -144,7 +156,7 @@ export const ExpeditionJournal = ({ game }: { game: Game }) => {
         <aside
             aria-label="Журнал заданий и случайных событий"
             aria-live="polite"
-            className="pointer-events-none fixed right-3 top-1/2 z-10 w-[min(300px,calc(100vw-24px))] -translate-y-1/2 rounded-lg border border-solid border-game-gold/40 bg-black/65 p-3 text-xs leading-snug text-game-text shadow-[0_4px_20px_rgba(0,0,0,0.45)]"
+            className="pointer-events-none fixed right-3 top-1/2 z-10 max-h-[85vh] w-[min(300px,calc(100vw-24px))] -translate-y-1/2 overflow-y-auto rounded-lg border border-solid border-game-gold/40 bg-black/65 p-3 text-xs leading-snug text-game-text shadow-[0_4px_20px_rgba(0,0,0,0.45)]"
         >
             <section className={quest ? 'mb-3 border-0 border-b border-solid border-game-gold/40 pb-3' : ''}>
                 <strong className="mb-2 block text-game-gold">Случайные события</strong>
@@ -193,11 +205,86 @@ export const ExpeditionJournal = ({ game }: { game: Game }) => {
                                 <span className="text-white/70">Стоимость задания:</span>
                                 <strong className="text-game-gold">{quest.costGold} золота</strong>
                             </div>
+                            {quest.status === 'partial-death' && (
+                                <div className="mt-2 flex flex-col gap-1 border-0 border-t border-solid border-game-gold/25 pt-2">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="text-white/70">В строю:</span>
+                                        <strong className="text-white">
+                                            {quest.heroes.length} / {quest.groupSize}
+                                        </strong>
+                                    </div>
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="text-white/70">Не хватает героев:</span>
+                                        <strong className="text-amber-300">
+                                            {quest.missingHeroes ?? Math.max(0, quest.groupSize - quest.heroes.length)}
+                                        </strong>
+                                    </div>
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="text-white/70">До прибытия пополнения:</span>
+                                        <strong className="font-mono text-white">
+                                            {Math.ceil(Math.max(0, quest.retryCooldownRealMs) / 1000)} сек.
+                                        </strong>
+                                    </div>
+                                </div>
+                            )}
                         </div>
                     </div>
+                    {(quest.expeditionLog ?? []).length > 0 && (
+                        <div className="mt-3 border-0 border-t border-solid border-game-gold/40 pt-3">
+                            <strong className="mb-2 block text-game-gold">Журнал экспедиций</strong>
+                            <div className="flex flex-col gap-2">
+                                {(quest.expeditionLog ?? []).map((entry, index) => (
+                                    <div
+                                        key={`${entry.title}:${index}`}
+                                        className="border-0 border-t border-solid border-white/10 pt-2 first:border-0 first:pt-0"
+                                    >
+                                        <strong className="block text-white">{entry.title}</strong>
+                                        <span className="text-white/75">
+                                            Погибло героев: {entry.deadHeroes ?? 0}, выжило: {entry.survivingHeroes ?? entry.heroes.length}
+                                        </span>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
                 </>
             )}
 
+            <section className="pointer-events-auto mt-3 border-0 border-t border-solid border-game-gold/40 pt-3">
+                <strong className="mb-2 block text-game-gold">Тестирование событий</strong>
+                <div className="grid grid-cols-2 gap-1.5">
+                    {([
+                        ['ancientRuins', 'Древние руины'],
+                        ['refugeeArrives', 'Беженец'],
+                        ['missingResident', 'Пропажа жителя'],
+                        ['thievesArrive', 'Воры'],
+                        ['fire', 'Пожар'],
+                        ['epidemic', 'Эпидемия'],
+                        ['witchArrives', 'Ведьма'],
+                        ['attackWarning', 'Угроза нападения'],
+                    ] as const).map(([id, label]) => (
+                        <button
+                            key={id}
+                            type="button"
+                            className="rounded border border-game-gold/30 bg-black/50 px-2 py-1.5 text-left text-white hover:bg-game-gold/20"
+                            onClick={() => onTriggerEvent(id)}
+                        >
+                            {label}
+                        </button>
+                    ))}
+                    <button
+                        type="button"
+                        className="rounded border border-game-gold/30 bg-black/50 px-2 py-1.5 text-left text-white hover:bg-game-gold/20"
+                        onClick={onTriggerBirds}
+                    >
+                        Пролёт птиц
+                    </button>
+                </div>
+                <div className="mt-2 flex flex-col gap-1 text-white/45">
+                    <span>Нашествие скелетов — не подключено</span>
+                    <span>Дракон — не реализован</span>
+                </div>
+            </section>
         </aside>
     )
 }

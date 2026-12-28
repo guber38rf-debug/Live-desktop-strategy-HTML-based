@@ -164,6 +164,8 @@ export class SettlementAI {
         const builders = humans.filter(
             (human) => human.profession instanceof BuilderProfession && !human.isDead(),
         )
+
+
         const activeSites = this.game.actors.filter(
             (actor): actor is ConstructionSiteActor =>
                 actor instanceof ConstructionSiteActor &&
@@ -176,6 +178,31 @@ export class SettlementAI {
                 for (const site of activeSites) site.assign(builder)
             }
             return
+        }
+
+        // Start defenses only after the first food and wood infrastructure exists.
+        const hasFishingGround = this.game.world.getFishingGrounds().some(
+            (ground) => ground.stock > 0 && ground.shorePositions.length > 0,
+        )
+        if (
+            this.countBuildings(ActorType.WoodCamp) >= 1 &&
+            this.countBuildings(ActorType.HunterHut) >= 1 &&
+            (!hasFishingGround || this.countBuildings(ActorType.FishingHut) >= 1)
+        ) {
+            // Prioritize defensive perimeters before ordinary construction.
+            if (!this.buildPerimeter(guildhall.position, 11, humans)) return
+            if (
+                this.currentLevel >= 2 &&
+                !this.buildPerimeter(guildhall.position, 18, humans)
+            )
+                return
+
+            if (
+                this.currentLevel >= 4 &&
+                !this.buildPerimeter(guildhall.position, 30, humans)
+            ) return
+
+            if (this.currentLevel >= 4 && !this.upgradePalisades()) return
         }
 
         const goals = LEVEL_GOALS[this.currentLevel - 1]!
@@ -220,18 +247,7 @@ export class SettlementAI {
             if (placement) return
         }
 
-        // Build defensive perimeters after the current construction cycle.
-        if (
-            this.currentLevel >= 2 &&
-            !this.buildPerimeter(guildhall.position, 18, humans)
-        ) return
 
-        if (
-            this.currentLevel >= 4 &&
-            !this.buildPerimeter(guildhall.position, 30, humans)
-        ) return
-
-        if (this.currentLevel >= 4 && !this.upgradePalisades()) return
     }
 
     private updateTrading(guildhall: GuildhallActor): void {

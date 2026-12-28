@@ -23,7 +23,7 @@ export class GuildhallActor extends WoodStorageBuilding {
     public readonly vegetableCapacity = 500
     public vegetableStock = 0
 
-    public goldStock = 0
+    public goldStock = 80
     public readonly stoneCapacity = 500
     public stoneStock = 0
 

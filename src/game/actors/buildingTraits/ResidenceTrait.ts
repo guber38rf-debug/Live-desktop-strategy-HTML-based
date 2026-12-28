@@ -32,11 +32,7 @@ export class ResidenceTrait implements BuildingTrait {
     }
 
     public tick() {
-        this.newHumanCountdown--
-        if (this.newHumanCountdown <= 0) {
-            this.newHumanCountdown = this.childCount()
-            this.spawnNewHuman()
-        }
+        return
     }
 
     public toJSON(): ResidenceTraitJSON {
