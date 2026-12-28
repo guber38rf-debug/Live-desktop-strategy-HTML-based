@@ -33,6 +33,22 @@ test('keeps every land tile at the same elevation', () => {
     }
 })
 
+test('keeps all generated vegetation within ten percent of the map', () => {
+    const maxVegetationTiles = Math.floor(350 * 250 * 0.1)
+
+    for (const seed of [0, 1, 2, 3, 18, 19, 42, 99]) {
+        const world = generateWorld(seed)
+        let vegetationTiles = 0
+
+        world.forEachTile((tile) => {
+            if (tile.type === TileType.Forest) vegetationTiles++
+            else expect(tile.treeChance).toBe(0)
+        })
+
+        expect(vegetationTiles).toBeLessThanOrEqual(maxVegetationTiles)
+    }
+})
+
 test('generates either one edge-to-edge river or lakes, never both', () => {
     for (const seed of [0, 1, 2, 3, 18, 19, 42, 99]) {
         const world = generateWorld(seed)
