@@ -9,8 +9,8 @@ import { World } from './World'
 
 export const DEFAULT_WORLD_SEED = 18
 
-const WIDTH = 290
-const HEIGHT = 208
+const WIDTH = 350
+const HEIGHT = 250
 const WATER_LEVEL = -0.28
 const RIVER_BED = -0.55
 const MAX_WATER_SHARE = 0.15
