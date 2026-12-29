@@ -2,6 +2,7 @@ import { barracksBlueprint } from '+game/actors/buildings/barracks/BarracksBluep
 import { guildhallBlueprint } from '+game/actors/buildings/guildhall/GuildhallBlueprint'
 import { houseBlueprint } from '+game/actors/buildings/house/HouseBlueprint'
 import { hunterHutBlueprint } from '+game/actors/buildings/hunterHut/HunterHutBlueprint'
+import { healerHutBlueprint } from '+game/actors/buildings/healerHut/HealerHutBlueprint'
 import { fishingHutBlueprint } from '+game/actors/buildings/fishingHut/FishingHutBlueprint'
 import { stoneMineBlueprint } from '+game/actors/buildings/stoneMine/StoneMineBlueprint'
 import { stakewallBlueprint } from '+game/actors/buildings/stakewall/StakewallBlueprint'
@@ -29,6 +30,7 @@ export const buildingBlueprints = {
     [ActorType.Guildhall]: guildhallBlueprint,
     [ActorType.House]: houseBlueprint,
     [ActorType.HunterHut]: hunterHutBlueprint,
+    [ActorType.HealerHut]: healerHutBlueprint,
     [ActorType.FishingHut]: fishingHutBlueprint,
     [ActorType.StoneMine]: stoneMineBlueprint,
     [ActorType.VegetableGarden]: vegetableGardenBlueprint,

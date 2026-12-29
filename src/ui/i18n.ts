@@ -160,6 +160,7 @@ const actors: Record<string, string> = {
     [ActorType.House]: 'Дом',
     [ActorType.WoodCamp]: 'Лесопилка',
     [ActorType.HunterHut]: 'Охотничья хижина',
+    [ActorType.HealerHut]: 'Дом травника и лекаря',
     [ActorType.Barracks]: 'Казармы',
     [ActorType.Stakewall]: 'Частокол',
     [ActorType.StoneWall]: 'Каменная стена',

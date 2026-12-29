@@ -42,6 +42,7 @@ export const EventPanel = ({ game, onTriggerEvent, onTriggerBirds, onNewGame }: 
     const skeletons = state?.phase === 'army'
         ? game.actors.filter((actor) => actor.type === 'Skeleton').length
         : 0
+    const sick = game.actors.filter((actor) => (actor as { sick?: boolean }).sick).length
     const running: Partial<Record<RandomEventTestId, boolean>> = {
         missingResident: !!game.randomEventState?.missingVillager,
         thievesArrive: !!game.randomEventState?.capturedThiefId,
@@ -67,6 +68,7 @@ export const EventPanel = ({ game, onTriggerEvent, onTriggerBirds, onNewGame }: 
                         Скелеты появятся через {Math.ceil(state.warningRemainingMs / 1000)} сек.
                     </strong>
                 )}
+                {sick > 0 && <strong className="rounded bg-green-900/80 px-2 py-1 text-white">Больных: {sick}</strong>}
                 {skeletons > 0 && <strong className="rounded bg-red-900/80 px-2 py-1 text-white">Скелетов осталось: {skeletons}</strong>}
                 {open && (
                     <div className="grid max-h-[50vh] grid-cols-2 gap-1.5 overflow-y-auto rounded-lg bg-black/70 p-2">

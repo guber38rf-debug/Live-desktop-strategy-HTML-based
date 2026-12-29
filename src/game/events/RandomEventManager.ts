@@ -1,4 +1,5 @@
 import { routeToHall } from '+game/actors/units/human/arrival'
+import { canCatchDisease } from '+game/actors/units/human/disease'
 import { WitchActor } from '+game/actors/units/witch/WitchActor'
 import { spawnDragon } from '+game/actors/units/dragon/spawnDragon'
 import { FishingHutActor } from '+game/actors/buildings/fishingHut/FishingHutActor'
@@ -406,16 +407,19 @@ export class RandomEventManager {
     }
 
     private epidemic() {
-        const residents = this.residents()
-        if (!residents.length) {
+        if (this.residents().some((resident) => resident.sick)) {
+            this.notify('Болезнь уже гуляет по поселению.')
+            return
+        }
+        const healthy = this.residents().filter(canCatchDisease)
+        const victim = healthy[Math.floor(Math.random() * healthy.length)]
+        if (!victim) {
             this.notify('В поселении обнаружены признаки эпидемии, но жителей удалось уберечь.')
             return
         }
-        const victim = residents[Math.floor(Math.random() * residents.length)]!
-        victim.death()
-        this.notify(`В поселении началась эпидемия. Житель ${victim.name} умер.`)
+        victim.infect()
+        this.notify(`Житель ${victim.name} заболел. Ему нужен лекарь (10 золота), иначе он умрёт и заразит соседей.`)
     }
-
 
     private findNearHallPosition(): Position | undefined {
         const hall = this.game.actors.find(

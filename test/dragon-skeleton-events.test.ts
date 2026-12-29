@@ -145,3 +145,41 @@ test('heroes leave the witch alone until she is seen', async () => {
     expect(count(game, ActorType.Witch)).toBe(0)
     manager.destroy()
 })
+
+test('a patient pays the healer, or dies and infects neighbours but not the healer', async () => {
+    const { game, human, hall, manager } = await village()
+    const { HealerHutActor } = await import('+game/actors/buildings/healerHut/HealerHutActor')
+    const people = game.actors.filter((a) => a.type === ActorType.Human) as any[]
+    const hut = new HealerHutActor(game, human, [hall.position[0] + 12, hall.position[1] + 12])
+    game.addActor(hut)
+    const [healer, patient, neighbour] = people
+    healer.gender = 'female'
+    hut.recruitment.equip(healer)
+    expect(healer.profession?.type).toBe('Healer')
+
+    manager.epidemic()
+    expect(people.filter((p) => p.sick)).toHaveLength(1)
+    expect(healer.sick).toBe(false)
+    people.forEach((p) => p.cure())
+
+    const gold = (hall as any).goldStock
+    patient.infect()
+    patient.position = hut.getDeliveryPosition()
+    patient.tick()
+    expect(patient.sick).toBe(false)
+    expect((hall as any).goldStock).toBe(gold - 10)
+
+    ;(hall as any).goldStock = 0
+    patient.infect()
+    neighbour.position = [patient.position[0] + 4, patient.position[1]]
+    healer.position = [patient.position[0] + 1, patient.position[1]]
+    game.deltaMs = 120_000
+    patient.tick()
+    expect(patient.hp).toBe(patient.maxHp - 5)
+    game.deltaMs = 120_000 * 30
+    patient.tick()
+    expect(patient.isDead()).toBe(true)
+    expect(neighbour.sick).toBe(true)
+    expect(healer.sick).toBe(false)
+    manager.destroy()
+})

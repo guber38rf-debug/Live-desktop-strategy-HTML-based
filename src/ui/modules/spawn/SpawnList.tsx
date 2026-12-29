@@ -15,6 +15,7 @@ const actorLabels: Partial<Record<ActorType, string>> = {
     [ActorType.StoneMine]: 'Stone Mine',
     [ActorType.VegetableGarden]: 'Vegetable Garden',
     [ActorType.Tavern]: 'Tavern',
+    [ActorType.HealerHut]: 'Дом травника и лекаря',
     [ActorType.MageTower]: 'Mage Tower',
     [ActorType.StoneWall]: 'Stone Wall',
     [ActorType.StoneTower]: 'Stone Tower',

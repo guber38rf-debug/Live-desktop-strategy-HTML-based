@@ -4,6 +4,7 @@ export const constructionCosts = {
     [ActorType.House]: 300,
     [ActorType.WoodCamp]: 300,
     [ActorType.HunterHut]: 300,
+    [ActorType.HealerHut]: 300,
     [ActorType.FishingHut]: 300,
     [ActorType.StoneMine]: 300,
     [ActorType.VegetableGarden]: 300,

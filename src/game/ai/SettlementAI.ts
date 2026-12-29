@@ -1,3 +1,5 @@
+import { HealerHutActor } from '+game/actors/buildings/healerHut/HealerHutActor'
+import { HealerProfession } from '+game/professions/HealerProfession'
 import { ConstructionSiteActor } from '+game/actors/buildings/construction/ConstructionSiteActor'
 import { ClockTowerActor } from '+game/actors/buildings/clockTower/ClockTowerActor'
 import { clockTowerBlueprint } from '+game/actors/buildings/clockTower/ClockTowerBlueprint'
@@ -47,14 +49,15 @@ type SettlementGoals = {
     stoneMines: number
     vegetableGardens: number
     taverns: number
+    healerHuts: number
     barracks: number
 }
 
 const LEVEL_GOALS: SettlementGoals[] = [
-    { houses: 5, hunterHuts: 1, fishingHuts: 1, woodCamps: 1, stoneMines: 1, vegetableGardens: 2, taverns: 1, barracks: 1 },
-    { houses: 10, hunterHuts: 2, fishingHuts: 2, woodCamps: 2, stoneMines: 2, vegetableGardens: 4, taverns: 1, barracks: 1 },
-    { houses: 20, hunterHuts: 4, fishingHuts: 3, woodCamps: 2, stoneMines: 3, vegetableGardens: 6, taverns: 1, barracks: 1 },
-    { houses: 25, hunterHuts: 5, fishingHuts: 4, woodCamps: 2, stoneMines: 4, vegetableGardens: 8, taverns: 1, barracks: 1 },
+    { houses: 5, hunterHuts: 1, fishingHuts: 1, woodCamps: 1, stoneMines: 1, vegetableGardens: 2, taverns: 1, barracks: 1, healerHuts: 1 },
+    { houses: 10, hunterHuts: 2, fishingHuts: 2, woodCamps: 2, stoneMines: 2, vegetableGardens: 4, taverns: 1, barracks: 1, healerHuts: 1 },
+    { houses: 20, hunterHuts: 4, fishingHuts: 3, woodCamps: 2, stoneMines: 3, vegetableGardens: 6, taverns: 1, barracks: 1, healerHuts: 1 },
+    { houses: 25, hunterHuts: 5, fishingHuts: 4, woodCamps: 2, stoneMines: 4, vegetableGardens: 8, taverns: 1, barracks: 1, healerHuts: 1 },
 ]
 
 const BUILD_ORDER: {
@@ -64,6 +67,7 @@ const BUILD_ORDER: {
 }[] = [
     { type: ActorType.WoodCamp, key: 'woodCamps' },
     { type: ActorType.HunterHut, key: 'hunterHuts' },
+    { type: ActorType.HealerHut, key: 'healerHuts' },
     { type: ActorType.FishingHut, key: 'fishingHuts' },
     { type: ActorType.House, key: 'houses', limit: 1 },
     { type: ActorType.VegetableGarden, key: 'vegetableGardens' },
@@ -684,6 +688,26 @@ export class SettlementAI {
                 garden.recruitment.equip(replacement)
                 assignedFarmers.add(replacement)
                 assignedGardenIds.add(garden.id)
+            }
+        }
+
+        // One healer per healer's house; any healthy man or woman will do.
+        for (const actor of this.game.actors) {
+            if (!(actor instanceof HealerHutActor) || actor.player !== this.owner || actor.isDead()) continue
+            const staffed = humans.some(
+                (human) => human.profession instanceof HealerProfession && human.profession.hutId === actor.id,
+            )
+            if (staffed) continue
+            const healthy = (human: HumanActor) => !human.sick && human.canWork
+            // Not from `idle`: jobs that turn women down still take them off that list.
+            const human =
+                humans.find((candidate) => !candidate.profession && healthy(candidate)) ??
+                woodcutters.find(healthy)
+            if (!human) continue
+            actor.recruitment.equip(human)
+            for (const list of [idle, woodcutters]) {
+                const index = list.indexOf(human)
+                if (index !== -1) list.splice(index, 1)
             }
         }
 

@@ -26,6 +26,7 @@ const icons = {
     [ActorType.House]: House,
     [ActorType.WoodCamp]: Warehouse,
     [ActorType.HunterHut]: House,
+    [ActorType.HealerHut]: House,
     [ActorType.FishingHut]: Warehouse,
     [ActorType.StoneMine]: Mountain,
     [ActorType.ClockTower]: Landmark,

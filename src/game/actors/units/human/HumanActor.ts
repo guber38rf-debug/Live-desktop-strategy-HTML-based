@@ -1,4 +1,5 @@
 import { routeToHall } from './arrival'
+import { findTreatment, GAME_HOUR_MS, infectAround, TREATMENT_COST } from './disease'
 import { config } from '+config/config'
 import { PICKUP_TICKS } from '+game/const'
 import { type Actor } from '+game/core/Actor'
@@ -55,6 +56,8 @@ export class HumanActor extends WalkableActor {
     /** Age measured in in-game milliseconds since birth. */
     public ageGameMs = HUMAN_CHILDHOOD_DAYS * 24 * 60 * 2000
     public arriving = false
+    public sick = false
+    private sickMs = 0
     /** ID of the current spouse, if any. */
     public spouseId?: string
     pendingChildBirth?: boolean
@@ -118,6 +121,7 @@ export class HumanActor extends WalkableActor {
             return
         }
         if (this.arriving && this.walkIn()) return
+        if (this.sick && this.updateSickness()) return
         if (!this.canWork) {
             this.walkAround()
             return
@@ -149,6 +153,47 @@ export class HumanActor extends WalkableActor {
         }
     }
 
+    public infect() {
+        this.sick = true
+        this.sickMs = 0
+        this.hpRegen = 0
+    }
+
+    public cure() {
+        if (!this.sick) return
+        this.sick = false
+        this.hpRegen = 1
+        this.hp = this.maxHp
+    }
+
+    /** Loses health hourly; returns true while busy getting treatment. */
+    private updateSickness() {
+        this.sickMs += this.game.deltaMs
+        while (this.sickMs >= GAME_HOUR_MS) {
+            this.sickMs -= GAME_HOUR_MS
+            this.hp -= Math.ceil(this.maxHp * 0.05)
+            if (this.hp <= 0) {
+                this.game.emitter.emit('randomEvent', `Житель ${this.name} умер от болезни.`)
+                this.death()
+                return true
+            }
+        }
+        const treatment = !this.target && findTreatment(this.game, this)
+        // No gold or no healer: keep working and slowly fade.
+        if (!treatment) return false
+        const door = treatment.hut.getDeliveryPosition()
+        if (distanceBetweenPoints(this.position, door) <= 2) {
+            treatment.hall.withdrawGold(TREATMENT_COST)
+            this.cure()
+            this.cancelPath()
+            this.game.emitter.emit('randomEvent', `Лекарь вылечил жителя ${this.name} за ${TREATMENT_COST} золота.`)
+            return true
+        }
+        this.move()
+        if (!this.hasPath() && !this.isFindingPath) void this.setPathTo(door)
+        return true
+    }
+
     /** A newcomer takes no work or orders until the walk from the map edge ends. */
     private walkIn() {
         if (!this.hasPath()) {
@@ -164,6 +209,13 @@ export class HumanActor extends WalkableActor {
     }
 
     public override death() {
+        if (this.sick) {
+            this.sick = false
+            const infected = infectAround(this.game, this)
+            if (infected) {
+                this.game.emitter.emit('randomEvent', `Болезнь перекинулась на соседей: заразились ${infected}.`)
+            }
+        }
         this.cancelTavernVisit()
         this.cancelRecruitment()
         
@@ -280,7 +332,12 @@ export class HumanActor extends WalkableActor {
 
     public setProfession(profession: Profession, savedEquipment?: Equipment) {
         if (!this.canWork) return
-        if (this.gender === 'female' && profession.type !== ProfessionType.Farmer) return
+        if (
+            this.gender === 'female' &&
+            profession.type !== ProfessionType.Farmer &&
+            profession.type !== ProfessionType.Healer
+        )
+            return
         this.cancelTavernVisit()
         this.cancelRecruitment()
         if (
@@ -391,6 +448,8 @@ export class HumanActor extends WalkableActor {
             spouseId: this.spouseId,
             pendingChildBirth: this.pendingChildBirth,
             arriving: this.arriving || undefined,
+            sick: this.sick || undefined,
+            sickMs: this.sick ? this.sickMs : undefined,
             isAdventurer: this.isAdventurer,
             adventurerClass: this.adventurerClass,
             equipment: { ...this.equipment },
@@ -410,6 +469,8 @@ export class HumanActor extends WalkableActor {
         spouseId,
         pendingChildBirth,
         arriving,
+        sick,
+        sickMs,
         isAdventurer,
         adventurerClass,
         equipment,
@@ -423,6 +484,8 @@ export class HumanActor extends WalkableActor {
         super.fromJSON(json)
         this.pendingChildBirth = pendingChildBirth ?? false
         this.arriving = !!arriving
+        this.sick = !!sick
+        this.sickMs = sickMs ?? 0
         this.name = name || this.name
         this.gender = gender === 'female' ? 'female' : 'male'
         this.ageGameMs = Number.isFinite(ageGameMs)
@@ -641,6 +704,8 @@ export class HumanActor extends WalkableActor {
 
 export interface HumanActorJSON extends WalkableActorJSON {
     arriving?: boolean
+    sick?: boolean
+    sickMs?: number
     name?: string
     gender?: HumanGender
     ageGameMs?: number

@@ -9,4 +9,5 @@ export enum ProfessionType {
     Farmer = 'Farmer',
     Innkeeper = 'Innkeeper',
     Mage = 'Mage',
+    Healer = 'Healer',
 }

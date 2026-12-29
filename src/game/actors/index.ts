@@ -29,6 +29,8 @@ import { HouseRenderer } from './buildings/house/HouseRenderer'
 import { HunterHutActor } from './buildings/hunterHut/HunterHutActor'
 import { FishingHutActor } from './buildings/fishingHut/FishingHutActor'
 import { HunterHutRenderer } from './buildings/hunterHut/HunterHutRenderer'
+import { HealerHutActor } from './buildings/healerHut/HealerHutActor'
+import { HealerHutRenderer } from './buildings/healerHut/HealerHutRenderer'
 import { FishingHutRenderer } from './buildings/fishingHut/FishingHutRenderer'
 import { StoneMineActor } from './buildings/stoneMine/StoneMineActor'
 import { StoneMineRenderer } from './buildings/stoneMine/StoneMineRenderer'
@@ -88,6 +90,7 @@ export const actorRenderers = [
     HeroRenderer,
     WoodCampRenderer,
     HunterHutRenderer,
+    HealerHutRenderer,
     FishingHutRenderer,
     StoneMineRenderer,
     ClockTowerRenderer,
@@ -140,6 +143,10 @@ export const actorByType: Record<
     [ActorType.HunterHut]: {
         actorClass: HunterHutActor,
         blueprint: buildingBlueprints[ActorType.HunterHut],
+    },
+    [ActorType.HealerHut]: {
+        actorClass: HealerHutActor,
+        blueprint: buildingBlueprints[ActorType.HealerHut],
     },
     [ActorType.FishingHut]: {
         actorClass: FishingHutActor,
