@@ -6,8 +6,8 @@ export const REAL_MS_PER_GAME_SECOND = REAL_MS_PER_GAME_MINUTE / 60
 export const VEGETABLE_GARDEN_REFRESH_MINUTE = 7 * 60
 /** One farmer needs five in-game hours to harvest one garden. */
 export const VEGETABLE_GARDEN_HARVEST_WORK_MS = 5 * 60 * REAL_MS_PER_GAME_MINUTE
-/** A resident without a full meal dies after two in-game hours. */
-export const STARVATION_DURATION_MS = 2 * 60 * REAL_MS_PER_GAME_MINUTE
+/** A resident survives one missed daily ration and dies after 26 in-game hours without food. */
+export const STARVATION_DURATION_MS = 26 * 60 * REAL_MS_PER_GAME_MINUTE
 export const FOOD_PORTION_SIZE = 5
 
 /** Real milliseconds that represent one in-game day. */
