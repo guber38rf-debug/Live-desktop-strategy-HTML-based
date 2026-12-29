@@ -1,10 +1,9 @@
 import type { Game } from '+game/Game'
 import type { QuestState } from '+game/quests/QuestTypes'
-import type { RandomEventTestId } from '+game/events/RandomEventManager'
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
-type RandomEventKind = 'missing' | 'thief' | 'witch' | 'instant'
+type RandomEventKind = 'missing' | 'thief' | 'witch' | 'dragon' | 'invasion' | 'instant'
 type RandomEventEntry = {
     id: number
     kind: RandomEventKind
@@ -17,19 +16,26 @@ const getEventKind = (message: string): RandomEventKind => {
     if (message.startsWith('Пять героев вернулись') || message.startsWith('Герои нашли ')) return 'missing'
     if (message.startsWith('Стража поймала вора') || message.startsWith('Вор казнён')) return 'thief'
     if (message.startsWith('Жители раскрыли попытку убийства') || message.startsWith('Ведьма сожжена')) return 'witch'
+    if (message.startsWith('Дракон ')) return 'dragon'
+    if (message.startsWith('Нашествие') || message.startsWith('Армия из')) return 'invasion'
     return 'instant'
 }
 
 const isEventStart = (message: string) =>
     message.startsWith('Пропал житель ') ||
     message.startsWith('Стража поймала вора') ||
-    message.startsWith('Жители раскрыли попытку убийства')
+    message.startsWith('Жители раскрыли попытку убийства') ||
+    message.startsWith('Дракон появился') ||
+    message.startsWith('Нашествие скелетов!')
 
 const isEventFinish = (message: string) =>
     message.startsWith('Пять героев вернулись') ||
     message.startsWith('Герои нашли ') ||
     message.startsWith('Вор казнён') ||
-    message.startsWith('Ведьма сожжена')
+    message.startsWith('Ведьма сожжена') ||
+    message.startsWith('Дракон улетел') ||
+    message.startsWith('Дракон повержен') ||
+    message.startsWith('Нашествие отражено')
 
 const formatGameTime = (milliseconds: number) => {
     const totalSeconds = Math.ceil(Math.max(0, milliseconds) / 1000)
@@ -65,17 +71,7 @@ const getStatus = (quest: QuestState) => {
     }
 }
 
-type ExpeditionJournalProps = {
-    game: Game
-    onTriggerEvent: (eventId: RandomEventTestId) => void
-    onTriggerBirds: () => void
-}
-
-export const ExpeditionJournal = ({
-    game,
-    onTriggerEvent,
-    onTriggerBirds,
-}: ExpeditionJournalProps) => {
+export const ExpeditionJournal = ({ game }: { game: Game }) => {
     const [events, setEvents] = useState<RandomEventEntry[]>([])
     const eventsRef = useRef<RandomEventEntry[]>([])
     const nextEventId = useRef(1)
@@ -166,7 +162,7 @@ export const ExpeditionJournal = ({
                             <div key={event.id} className="border-0 border-t border-solid border-white/10 pt-2 first:border-0 first:pt-0">
                                 <div className="mb-1 flex items-center justify-between gap-2">
                                     <strong className="text-white">
-                                        {event.kind === 'missing' ? 'Пропажа жителя' : event.kind === 'thief' ? 'Пойман вор' : event.kind === 'witch' ? 'Ведьма' : 'Событие'}
+                                        {event.kind === 'missing' ? 'Пропажа жителя' : event.kind === 'thief' ? 'Пойман вор' : event.kind === 'witch' ? 'Ведьма' : event.kind === 'dragon' ? 'Дракон' : event.kind === 'invasion' ? 'Нашествие' : 'Событие'}
                                     </strong>
                                     <span className={event.status === 'active' ? 'shrink-0 text-amber-300' : 'shrink-0 text-green-400'}>
                                         {event.status === 'active' ? 'Активно' : 'Завершено'}
@@ -250,41 +246,6 @@ export const ExpeditionJournal = ({
                 </>
             )}
 
-            <section className="pointer-events-auto mt-3 border-0 border-t border-solid border-game-gold/40 pt-3">
-                <strong className="mb-2 block text-game-gold">Тестирование событий</strong>
-                <div className="grid grid-cols-2 gap-1.5">
-                    {([
-                        ['ancientRuins', 'Древние руины'],
-                        ['refugeeArrives', 'Беженец'],
-                        ['missingResident', 'Пропажа жителя'],
-                        ['thievesArrive', 'Воры'],
-                        ['fire', 'Пожар'],
-                        ['epidemic', 'Эпидемия'],
-                        ['witchArrives', 'Ведьма'],
-                        ['attackWarning', 'Угроза нападения'],
-                    ] as const).map(([id, label]) => (
-                        <button
-                            key={id}
-                            type="button"
-                            className="rounded border border-game-gold/30 bg-black/50 px-2 py-1.5 text-left text-white hover:bg-game-gold/20"
-                            onClick={() => onTriggerEvent(id)}
-                        >
-                            {label}
-                        </button>
-                    ))}
-                    <button
-                        type="button"
-                        className="rounded border border-game-gold/30 bg-black/50 px-2 py-1.5 text-left text-white hover:bg-game-gold/20"
-                        onClick={onTriggerBirds}
-                    >
-                        Пролёт птиц
-                    </button>
-                </div>
-                <div className="mt-2 flex flex-col gap-1 text-white/45">
-                    <span>Нашествие скелетов — не подключено</span>
-                    <span>Дракон — не реализован</span>
-                </div>
-            </section>
         </aside>
     )
 }

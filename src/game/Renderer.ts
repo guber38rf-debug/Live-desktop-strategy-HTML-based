@@ -27,6 +27,7 @@ import { BirdRenderer } from './renderer/BirdRenderer'
 import { EnvironmentRenderer } from './renderer/EnvironmentRenderer'
 import { GamePostProcessing } from './renderer/GamePostProcessing'
 import { GroundRenderer } from './renderer/GroundRenderer'
+import { InvasionAtmosphereRenderer } from './renderer/InvasionAtmosphereRenderer'
 import { type ActorRenderer } from './renderer/lib/ActorRenderer'
 import { type BasicRenderer } from './renderer/lib/BasicRenderer'
 import {
@@ -403,6 +404,7 @@ export class Renderer {
         this.addBasicRenderer(this.environment, false)
         this.addBasicRenderer(this.water, false)
         this.addBasicRenderer(new BirdRenderer(this.game))
+        this.addBasicRenderer(new InvasionAtmosphereRenderer(this.game))
 
         basicRenderers.forEach((BasicRenderer) => {
             this.addBasicRenderer(new BasicRenderer(this.game))

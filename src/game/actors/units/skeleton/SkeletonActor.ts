@@ -51,7 +51,7 @@ export class SkeletonActor extends WalkableActor {
 
     public tick(): void {
         super.tick()
-        if (this.game.invasionState?.phase === 'done') {
+        if (this.game.invasionState?.outcome === 'guildhallDestroyed') {
             this.cancelPath()
             return
         }
@@ -66,6 +66,7 @@ export class SkeletonActor extends WalkableActor {
         }
 
         this.resolveRetaliationTarget()
+        this.noticeNearbyResident()
         if (this.retaliationTargetInRange()) {
             this.strikeRetaliationTarget()
             return
@@ -110,6 +111,20 @@ export class SkeletonActor extends WalkableActor {
         if (distanceBetweenPoints(this.position, target.position) > RETALIATION_LEASH) {
             this.retaliationTargetId = undefined
         }
+    }
+
+    /** During an invasion, attack residents and heroes that are within reach. */
+    private noticeNearbyResident() {
+        if (this.game.invasionState?.phase !== 'army' || this.retaliationTargetInRange()) return
+        const settlementPlayerId = this.game.invasionState.settlementPlayerId
+        const victim = this.game.actors.find(
+            (actor) =>
+                (actor.type === ActorType.Human || actor.type === ActorType.Hero) &&
+                !actor.isDead() &&
+                actor.player.id === settlementPlayerId &&
+                distanceBetweenPoints(this.position, actor.position) <= SKELETON_ATTACK_DISTANCE,
+        )
+        if (victim) this.retaliationTargetId = victim.id
     }
 
     private retaliationTarget() {

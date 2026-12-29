@@ -34,7 +34,14 @@ import {
     corpseLifetimeMs,
     meatFromCorpse,
 } from './core/Corpse'
+import { HeroDefense } from './combat/HeroDefense'
 import { Pathfinding } from './core/Pathfinding'
+import {
+    type GameOverEvent,
+    type InvasionState,
+    restoreInvasionState,
+    SkeletonInvasion,
+} from './invasion/SkeletonInvasion'
 import type { WalkableActor } from './core/WalkableActor'
 import type { WoodStorageBuilding } from './core/WoodStorageBuilding'
 import { playerFromJSON } from './player'
@@ -85,6 +92,9 @@ export class Game {
     public settlementLevel = 1
     public questState?: QuestState
     public randomEventState?: { elapsedGameMs: number; nextEventGameMs: number; missingVillager?: { name: string; remainingGameMs: number; searchPartyIds: string[] }; capturedThiefId?: string; capturedWitchId?: string }
+    public invasionState?: InvasionState
+    public readonly invasion = new SkeletonInvasion(this)
+    private readonly heroDefense = new HeroDefense(this)
     public speedMultiplier = 1
     /** Time represented by the current tick. */
     public deltaMs = 0
@@ -119,6 +129,9 @@ export class Game {
         constructionProgress: ConstructionSiteActor
         professionChanged: HumanActor
         randomEvent: string
+        invasionStarted: undefined
+        invasionArmySpawned: undefined
+        gameOver: GameOverEvent
         started: undefined
         stopped: undefined
     }>('Game')
@@ -252,6 +265,8 @@ export class Game {
             snapshot.length = 0
             this.actorTickDepth--
         }
+        this.heroDefense.tick()
+        this.invasion.tick()
         this.emitter.emit('tick')
     }
 
@@ -270,6 +285,10 @@ export class Game {
     }
 
     
+    public getInitialPopulationChecked() {
+        return this.initialPopulationChecked
+    }
+
     private ensureInitialPopulation(): void {
         if (this.initialPopulationChecked) return
 
@@ -1367,6 +1386,7 @@ private processAging(deltaMs: number): void {
                 : undefined,
             moraleDayElapsedMs: this.moraleDayElapsedMs,
             randomEventState: this.randomEventState ? { ...this.randomEventState, missingVillager: this.randomEventState.missingVillager ? { ...this.randomEventState.missingVillager, searchPartyIds: [...this.randomEventState.missingVillager.searchPartyIds] } : undefined } : undefined,
+            invasionState: this.invasionState ? { ...this.invasionState } : undefined,
             wildlife: this.wildlife?.toJSON(),
             constructionTerrainDeferred: true,
             buildingTerrainOwners: true,
@@ -1413,6 +1433,7 @@ private processAging(deltaMs: number): void {
         game.moraleDayElapsedMs = Number.isFinite(json.moraleDayElapsedMs)
             ? Math.max(0, Math.min(json.moraleDayElapsedMs!, REAL_MS_PER_GAME_DAY))
             : 0
+        game.invasionState = restoreInvasionState(json.invasionState)
         if (json.wildlife) game.wildlife?.restore(json.wildlife)
         if (json.timeOfDay !== undefined) game.setTimeOfDay(json.timeOfDay)
 
@@ -1504,6 +1525,7 @@ export interface GameJSON {
     settlementLevel?: number
     moraleDayElapsedMs?: number
     randomEventState?: { elapsedGameMs: number; nextEventGameMs: number; missingVillager?: { name: string; remainingGameMs: number; searchPartyIds: string[] }; capturedThiefId?: string; capturedWitchId?: string }
+    invasionState?: InvasionState
     wildlife?: WildlifeJSON
     constructionTerrainDeferred?: true
     buildingTerrainOwners?: true

@@ -25,7 +25,9 @@ export interface InvasionState {
     settlementPlayerId: string
     guildhallId?: string
     armySpawned: boolean
-    outcome?: 'guildhallDestroyed'
+    outcome?: 'guildhallDestroyed' | 'repelled'
+    /** Started by the event button rather than by an empty settlement. */
+    manual?: boolean
 }
 
 export interface GameOverEvent {
@@ -71,9 +73,10 @@ export const restoreInvasionState = (raw: unknown): InvasionState | undefined =>
             candidate.phase === 'army' ||
             candidate.phase === 'done',
         outcome:
-            candidate.outcome === 'guildhallDestroyed'
+            candidate.outcome === 'guildhallDestroyed' || candidate.outcome === 'repelled'
                 ? candidate.outcome
                 : undefined,
+        manual: candidate.manual === true || undefined,
     }
 }
 
@@ -110,7 +113,47 @@ export class SkeletonInvasion {
                 state.warningRemainingMs - Math.max(0, this.game.deltaMs),
             )
             if (state.warningRemainingMs <= 0) this.spawnArmy(state)
+        } else if (!this.game.actors.some((actor) => actor.type === ActorType.Skeleton)) {
+            this.repel(state)
         }
+    }
+
+    public get isActive() {
+        const phase = this.game.invasionState?.phase
+        return phase === 'warning' || phase === 'army'
+    }
+
+    /** Manual launch. Returns false while an invasion is running or without a guildhall. */
+    public start(): boolean {
+        if (this.isActive) return false
+        const hall = this.game.actors.find(
+            (actor) => isGuildhallActor(actor) && !actor.isDead(),
+        )
+        if (!hall) return false
+        this.begin(hall.player.id, hall.id, true)
+        return true
+    }
+
+    private begin(settlementPlayerId: string, guildhallId: string, manual?: boolean) {
+        this.game.invasionState = {
+            phase: 'warning',
+            triggered: true,
+            warningRemainingMs: SKELETON_INVASION_WARNING_MS,
+            settlementPlayerId,
+            guildhallId,
+            armySpawned: false,
+            manual,
+        }
+        this.game.emitter.emit('invasionStarted')
+        this.game.emitter.emit('randomEvent', 'Нашествие скелетов! Армия появится через 10 секунд.')
+    }
+
+    private repel(state: InvasionState) {
+        state.phase = 'done'
+        state.outcome = 'repelled'
+        // A manual launch must not use up the automatic invasion.
+        if (state.manual) this.game.invasionState = undefined
+        this.game.emitter.emit('randomEvent', 'Нашествие отражено: все скелеты уничтожены.')
     }
 
     private checkTrigger(): void {
@@ -130,15 +173,7 @@ export class SkeletonInvasion {
             )
             if (residents.length > 0) continue
 
-            this.game.invasionState = {
-                phase: 'warning',
-                triggered: true,
-                warningRemainingMs: SKELETON_INVASION_WARNING_MS,
-                settlementPlayerId: owner.id,
-                guildhallId: hall.id,
-                armySpawned: false,
-            }
-            this.game.emitter.emit('invasionStarted')
+            this.begin(owner.id, hall.id)
             return
         }
     }
@@ -209,6 +244,7 @@ export class SkeletonInvasion {
         }
 
         this.game.emitter.emit('invasionArmySpawned')
+        this.game.emitter.emit('randomEvent', 'Армия из 50 скелетов идёт на поселение!')
     }
 
     private findEntryAndFormation(hall: BuildingActor) {

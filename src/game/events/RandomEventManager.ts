@@ -1,3 +1,4 @@
+import { spawnDragon } from '+game/actors/units/dragon/spawnDragon'
 import { FishingHutActor } from '+game/actors/buildings/fishingHut/FishingHutActor'
 import { GuildhallActor } from '+game/actors/buildings/guildhall/GuildhallActor'
 import { HunterHutActor } from '+game/actors/buildings/hunterHut/HunterHutActor'
@@ -12,6 +13,7 @@ import { WitchPyreActor } from '+game/actors/special/WitchPyreActor'
 import type { SettlementAI } from '+game/ai/SettlementAI'
 
 const GAME_DAY_MS = 2_880_000
+export const DRAGON_DAILY_CHANCE = 0.01
 
 type ResourceStock = {
     name: string
@@ -82,9 +84,20 @@ export class RandomEventManager {
         if (state.elapsedGameMs < state.nextEventGameMs) return
         state.nextEventGameMs += GAME_DAY_MS
         this.triggerRandomEvent()
+        // Separate roll: the weights of the other events stay unchanged.
+        if (Math.random() < DRAGON_DAILY_CHANCE) spawnDragon(this.game)
     }
 
     public triggerForTesting(eventId: RandomEventTestId): void {
+        const state = this.game.randomEventState!
+        if (
+            (eventId === 'missingResident' && state.missingVillager) ||
+            (eventId === 'thievesArrive' && state.capturedThiefId) ||
+            (eventId === 'witchArrives' && state.capturedWitchId)
+        ) {
+            this.notify('Это событие уже идёт.')
+            return
+        }
         switch (eventId) {
             case 'ancientRuins':
                 this.ancientRuins()

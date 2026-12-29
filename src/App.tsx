@@ -24,6 +24,7 @@ import { Tabs } from '+ui/components/tabs/Tabs'
 import { useLocalStorage } from '+ui/hooks/useLocalStorage'
 import { ConfigForm } from '+ui/modules/config/ConfigForm'
 import { GameClock } from '+ui/modules/config/GameClock'
+import { EventPanel } from '+ui/modules/events/EventPanel'
 import { ExpeditionJournal } from '+ui/modules/quests/ExpeditionJournal'
 import { SelectedList } from '+ui/modules/selected/SelectedList'
 import { SpawnList } from '+ui/modules/spawn/SpawnList'
@@ -249,12 +250,16 @@ function App() {
                 />
             )}
             {!isShowcase && (
-                <ExpeditionJournal
+                <ExpeditionJournal game={game} />
+            )}
+            {!isShowcase && !gameMenuOpen && (
+                <EventPanel
                     game={game}
                     onTriggerEvent={(eventId) => randomEventsRef.current?.triggerForTesting(eventId)}
                     onTriggerBirds={() => {
                         if (renderer?.game === game) renderer.triggerBirdFlockForTesting()
                     }}
+                    onNewGame={newGame}
                 />
             )}
             {!isShowcase && !gameMenuOpen && (

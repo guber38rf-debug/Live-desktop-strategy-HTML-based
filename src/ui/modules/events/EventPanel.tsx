@@ -1,0 +1,86 @@
+import { isDragonActive, spawnDragon } from '+game/actors/units/dragon/spawnDragon'
+import type { RandomEventTestId } from '+game/events/RandomEventManager'
+import type { Game } from '+game/Game'
+
+import { useEffect, useState } from 'react'
+
+const events: [RandomEventTestId, string][] = [
+    ['ancientRuins', 'Древние руины'],
+    ['refugeeArrives', 'Беженец'],
+    ['missingResident', 'Пропажа жителя'],
+    ['thievesArrive', 'Воры'],
+    ['fire', 'Пожар'],
+    ['epidemic', 'Эпидемия'],
+    ['witchArrives', 'Ведьма'],
+    ['attackWarning', 'Предупреждение нападения'],
+]
+
+const buttonClass =
+    'cursor-pointer rounded border border-solid border-game-gold/30 bg-black/50 px-2 py-1.5 text-left text-white hover:bg-game-gold/20 disabled:cursor-default disabled:opacity-40'
+
+type Props = {
+    game: Game
+    onTriggerEvent: (eventId: RandomEventTestId) => void
+    onTriggerBirds: () => void
+    onNewGame: () => void
+}
+
+export const EventPanel = ({ game, onTriggerEvent, onTriggerBirds, onNewGame }: Props) => {
+    const [open, setOpen] = useState(false)
+    const [, setVersion] = useState(0)
+
+    // Polling keeps button states and the countdown current, also while paused.
+    useEffect(() => {
+        const timer = setInterval(() => setVersion((v) => v + 1), 500)
+        return () => clearInterval(timer)
+    }, [])
+
+    const state = game.invasionState
+    const hasHall = game.actors.some((actor) => actor.type === 'Guildhall' && !actor.isDead())
+    const skeletons = state?.phase === 'army'
+        ? game.actors.filter((actor) => actor.type === 'Skeleton').length
+        : 0
+    const running: Partial<Record<RandomEventTestId, boolean>> = {
+        missingResident: !!game.randomEventState?.missingVillager,
+        thievesArrive: !!game.randomEventState?.capturedThiefId,
+        witchArrives: !!game.randomEventState?.capturedWitchId,
+    }
+
+    return (
+        <>
+            {state?.outcome === 'guildhallDestroyed' && (
+                <div role="alert" className="pointer-events-auto fixed top-1/2 left-1/2 z-40 -translate-x-1/2 -translate-y-1/2 rounded-xl bg-black/90 p-6 text-center text-white">
+                    <p>Ратуша разрушена. Игра окончена.</p>
+                    <button type="button" className={buttonClass} onClick={onNewGame}>Новая игра</button>
+                </div>
+            )}
+            <div className="pointer-events-auto fixed bottom-3 left-3 z-20 flex w-[min(300px,calc(100vw-24px))] flex-col-reverse gap-2 text-xs">
+                <button type="button" className={`${buttonClass} self-start`} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+                    {open ? '▾ Скрыть события' : '▴ События'}
+                </button>
+                {state?.phase === 'warning' && (
+                    <strong className="rounded bg-red-900/80 px-2 py-1 text-white">
+                        Скелеты появятся через {Math.ceil(state.warningRemainingMs / 1000)} сек.
+                    </strong>
+                )}
+                {skeletons > 0 && <strong className="rounded bg-red-900/80 px-2 py-1 text-white">Скелетов осталось: {skeletons}</strong>}
+                {open && (
+                    <div className="grid max-h-[50vh] grid-cols-2 gap-1.5 overflow-y-auto rounded-lg bg-black/70 p-2">
+                        {events.map(([id, label]) => (
+                            <button key={id} type="button" className={buttonClass} disabled={running[id]} onClick={() => onTriggerEvent(id)}>
+                                {label}
+                            </button>
+                        ))}
+                        <button type="button" className={buttonClass} onClick={onTriggerBirds}>Птицы</button>
+                        <button type="button" className={buttonClass} disabled={isDragonActive(game)} onClick={() => spawnDragon(game)}>
+                            Дракон
+                        </button>
+                        <button type="button" className={buttonClass} disabled={game.invasion.isActive || !hasHall} title={hasHall ? undefined : 'Сначала дождитесь постройки ратуши'} onClick={() => game.invasion.start()}>
+                            Нашествие скелетов
+                        </button>
+                    </div>
+                )}
+            </div>
+        </>
+    )
+}
