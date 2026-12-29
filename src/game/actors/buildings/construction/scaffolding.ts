@@ -263,7 +263,8 @@ export function getScaffoldModel(
             : getScaffoldLayout(type, blueprint, seed)
     const pieces: ScaffoldPiece[] = []
     const sides = createSides(layout)
-    const { style, levels, levelHeight, height, variant } = layout
+    const { style, levels, levelHeight, height } = layout
+    const variant = Math.floor(layout.variant)
     const isGarden = style === 'garden'
     const boardCount = style === 'wrap' || style === 'gate' ? 3 : isGarden ? 0 : 2
     let pieceCounter = 0
