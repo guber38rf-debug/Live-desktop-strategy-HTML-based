@@ -92,28 +92,51 @@ test('invasion warns, spawns 50 skeletons and ends when they die', async () => {
     expect(game.invasion.isActive).toBe(false)
 })
 
-test('witch settles, kills one resident a day and dies to nearby heroes', async () => {
-    const { game, human, hall } = setup()
+const village = async () => {
+    const world = setup()
     const { HumanActor } = await import('+game/actors/units/human/HumanActor')
-    for (let i = 0; i < 6; i++)
-        game.spawnActor(HumanActor, human, [hall.position[0] - 8 + i, hall.position[1] + 8])
-    const messages: string[] = []
-    game.emitter.on('randomEvent', ({ data }) => void messages.push(data))
-    const manager = new RandomEventManager(game, human, { requestSpecialStructure() {} } as any)
-    manager.triggerForTesting('witchArrives')
-    expect(count(game, ActorType.Witch)).toBe(1)
-    const before = count(game, ActorType.Human)
+    for (let i = 0; i < 8; i++)
+        world.game.spawnActor(HumanActor, world.human, [world.hall.position[0] - 8 + i, world.hall.position[1] + 8])
+    const manager = new RandomEventManager(world.game, world.human, { requestSpecialStructure() {} } as any)
+    return { ...world, manager: manager as any }
+}
+const withRandom = (value: number, action: () => void) => {
     const random = Math.random
-    Math.random = () => 0.999
-    ;(manager as any).witchDay()
-    ;(manager as any).witchDay()
+    Math.random = () => value
+    action()
     Math.random = random
-    expect(count(game, ActorType.Human)).toBe(before - 2)
+}
+
+test('a vampire changes at night: unnoticed it kills, noticed it dies', async () => {
+    const { game, manager } = await village()
+    manager.triggerForTesting('vampire')
+    const hostId = game.randomEventState!.monsters![0]!.id
+    const before = count(game, ActorType.Human)
+    const night = (roll: number) => {
+        game.setTimeOfDay(12 * 60)
+        manager.updateNight()
+        game.setTimeOfDay(0)
+        withRandom(roll, () => { for (let i = 0; i < 40; i++) manager.updateNight() })
+    }
+    night(0.1)
+    expect(count(game, ActorType.Human)).toBe(before - 1)
+    expect(game.getActorById(hostId)).toBeDefined()
+    night(0.9)
+    expect(game.getActorById(hostId)).toBeUndefined()
+    expect(game.randomEventState!.monsters).toHaveLength(0)
+    manager.destroy()
+})
+
+test('heroes leave the witch alone until she is seen', async () => {
+    const { game, human, manager } = await village()
+    manager.triggerForTesting('witchArrives')
     const witch = game.actors.find((a) => a.type === ActorType.Witch)!
     addHeroes(game, human, [witch.position[0] - 4, witch.position[1] - 4], 4)
-    await run(game, 200, () => count(game, ActorType.Witch) === 0)
+    await run(game, 20, () => false)
+    expect(witch.hp).toBe(witch.maxHp)
+    withRandom(0.1, () => manager.witchAttack())
+    expect(game.randomEventState!.witchExposed).toBe(true)
+    await run(game, 300, () => count(game, ActorType.Witch) === 0)
     expect(count(game, ActorType.Witch)).toBe(0)
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(messages.some((m) => m.startsWith('Ведьма убита'))).toBe(true)
     manager.destroy()
 })

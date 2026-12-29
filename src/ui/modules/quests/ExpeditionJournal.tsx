@@ -3,7 +3,7 @@ import type { QuestState } from '+game/quests/QuestTypes'
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
-type RandomEventKind = 'missing' | 'thief' | 'witch' | 'dragon' | 'invasion' | 'instant'
+type RandomEventKind = 'missing' | 'thief' | 'witch' | 'dragon' | 'invasion' | 'vampire' | 'werewolf' | 'instant'
 type RandomEventEntry = {
     id: number
     kind: RandomEventKind
@@ -17,6 +17,8 @@ const getEventKind = (message: string): RandomEventKind => {
     if (message.startsWith('Стража поймала вора') || message.startsWith('Вор казнён')) return 'thief'
     if (message.startsWith('Жители раскрыли попытку убийства') || message.startsWith('Ведьма сожжена')) return 'witch'
     if (message.startsWith('Дракон ')) return 'dragon'
+    if (message.startsWith('Вампир ')) return 'vampire'
+    if (message.startsWith('Оборотень ')) return 'werewolf'
     if (message.startsWith('Нашествие') || message.startsWith('Армия из')) return 'invasion'
     return 'instant'
 }
@@ -26,6 +28,8 @@ const isEventStart = (message: string) =>
     message.startsWith('Стража поймала вора') ||
     message.startsWith('Жители раскрыли попытку убийства') ||
     message.startsWith('Дракон появился') ||
+    message.startsWith('Вампир появился') ||
+    message.startsWith('Оборотень появился') ||
     message.startsWith('Ведьма поселилась') ||
     message.startsWith('Нашествие скелетов!')
 
@@ -35,6 +39,8 @@ const isEventFinish = (message: string) =>
     message.startsWith('Вор казнён') ||
     message.startsWith('Ведьма сожжена') ||
     message.startsWith('Дракон улетел') ||
+    message.startsWith('Вампир пойман') ||
+    message.startsWith('Оборотень пойман') ||
     message.startsWith('Ведьма убита героями') ||
     message.startsWith('Дракон повержен') ||
     message.startsWith('Нашествие отражено')
@@ -164,7 +170,7 @@ export const ExpeditionJournal = ({ game }: { game: Game }) => {
                             <div key={event.id} className="border-0 border-t border-solid border-white/10 pt-2 first:border-0 first:pt-0">
                                 <div className="mb-1 flex items-center justify-between gap-2">
                                     <strong className="text-white">
-                                        {event.kind === 'missing' ? 'Пропажа жителя' : event.kind === 'thief' ? 'Пойман вор' : event.kind === 'witch' ? 'Ведьма' : event.kind === 'dragon' ? 'Дракон' : event.kind === 'invasion' ? 'Нашествие' : 'Событие'}
+                                        {event.kind === 'missing' ? 'Пропажа жителя' : event.kind === 'thief' ? 'Пойман вор' : event.kind === 'witch' ? 'Ведьма' : event.kind === 'dragon' ? 'Дракон' : event.kind === 'vampire' ? 'Вампир' : event.kind === 'werewolf' ? 'Оборотень' : event.kind === 'invasion' ? 'Нашествие' : 'Событие'}
                                     </strong>
                                     <span className={event.status === 'active' ? 'shrink-0 text-amber-300' : 'shrink-0 text-green-400'}>
                                         {event.status === 'active' ? 'Активно' : 'Завершено'}

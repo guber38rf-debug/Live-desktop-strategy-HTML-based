@@ -15,7 +15,14 @@ import { WitchPyreActor } from '+game/actors/special/WitchPyreActor'
 import type { SettlementAI } from '+game/ai/SettlementAI'
 
 const GAME_DAY_MS = 2_880_000
-const WITCH_EXPOSE_CHANCE = 0.1
+const WITCH_EXPOSE_CHANCE = 0.3
+const MONSTER_UNNOTICED_CHANCE = 0.25
+const MONSTER_DAILY_CHANCE = 0.02
+/** Ticks of night before a kill, so the change of shape can be seen. */
+const NIGHT_ATTACK_TICKS = 40
+
+type MonsterKind = 'vampire' | 'werewolf'
+const monsterNames: Record<MonsterKind, string> = { vampire: 'Вампир', werewolf: 'Оборотень' }
 export const DRAGON_DAILY_CHANCE = 0.01
 
 type ResourceStock = {
@@ -33,6 +40,8 @@ export type RandomEventTestId =
     | 'fire'
     | 'epidemic'
     | 'witchArrives'
+    | 'vampire'
+    | 'werewolf'
     | 'attackWarning'
 
 export class RandomEventManager {
@@ -63,6 +72,7 @@ export class RandomEventManager {
         const delta = Math.max(0, this.game.deltaMs)
         this.resolvePendingExecutions()
         state.elapsedGameMs += delta
+        this.updateNight()
 
         if (state.missingVillager) {
             state.missingVillager.remainingGameMs -= delta
@@ -86,15 +96,16 @@ export class RandomEventManager {
 
         if (state.elapsedGameMs < state.nextEventGameMs) return
         state.nextEventGameMs += GAME_DAY_MS
-        // Before the new event, so a witch who has just arrived waits a day.
-        this.witchDay()
         this.triggerRandomEvent()
         // Separate roll: the weights of the other events stay unchanged.
         if (Math.random() < DRAGON_DAILY_CHANCE) spawnDragon(this.game)
+        if (Math.random() < MONSTER_DAILY_CHANCE) this.addMonster('vampire')
+        if (Math.random() < MONSTER_DAILY_CHANCE) this.addMonster('werewolf')
     }
 
     public triggerForTesting(eventId: RandomEventTestId): void {
         const state = this.game.randomEventState!
+        if (eventId === 'vampire' || eventId === 'werewolf') return this.addMonster(eventId)
         if (
             (eventId === 'missingResident' && state.missingVillager) ||
             (eventId === 'thievesArrive' && state.capturedThiefId) ||
@@ -286,22 +297,78 @@ export class RandomEventManager {
         const position = this.findNearHallPosition()
         const owner = this.game.players.find((player) => player.type === PlayerType.Nature)
         if (!position || !owner) return
+        const state = this.game.randomEventState!
+        state.witchExposed = false
+        state.witchNight = 0
         this.game.addActor(new WitchActor(this.game, owner, position))
-        this.notify('Ведьма поселилась в поселении. Каждый день она будет убивать жителя.')
+        this.notify('Ведьма поселилась в поселении. По ночам она убивает жителей.')
     }
 
-    /** One victim a day, then a chance that the residents catch her. */
-    private witchDay() {
+    /** Every secret killer acts once a night; by day they live as usual. */
+    private updateNight() {
+        const state = this.game.randomEventState!
+        const night = this.game.isNight
+        state.monsters = state.monsters?.filter((monster) => this.game.getActorById(monster.id))
+        const ready = (ticks: number) => ticks === NIGHT_ATTACK_TICKS
+        for (const monster of state.monsters ?? []) {
+            monster.night = night ? monster.night + 1 : 0
+            if (ready(monster.night)) this.monsterAttack(monster.id, monster.kind)
+        }
+        state.witchNight = night ? (state.witchNight ?? 0) + 1 : 0
+        if (ready(state.witchNight)) this.witchAttack()
+    }
+
+    private randomVictim() {
+        const monsters = new Set(this.game.randomEventState!.monsters?.map((monster) => monster.id))
+        const residents = this.residents().filter((resident) => !monsters.has(resident.id))
+        return residents[Math.floor(Math.random() * residents.length)]
+    }
+
+    private addMonster(kind: MonsterKind) {
+        const state = this.game.randomEventState!
+        if (state.monsters?.some((monster) => monster.kind === kind)) return
+        const adults = this.residents().filter(
+            (resident) => !resident.isChild && !state.monsters?.some(({ id }) => id === resident.id),
+        )
+        const host = adults[Math.floor(Math.random() * adults.length)]
+        if (!host) return
+        state.monsters = [...(state.monsters ?? []), { id: host.id, kind, night: 0 }]
+        this.notify(`${monsterNames[kind]} появился среди жителей. Днём его не отличить.`)
+    }
+
+    private monsterAttack(id: string, kind: MonsterKind) {
+        const host = this.residents().find((resident) => resident.id === id)
+        const victim = this.randomVictim()
+        if (!host || !victim) return
+        if (Math.random() < MONSTER_UNNOTICED_CHANCE) {
+            victim.death()
+            this.notify(`${monsterNames[kind]} убил жителя ${victim.name}. Его никто не заметил.`)
+            return
+        }
+        const state = this.game.randomEventState!
+        state.monsters = state.monsters?.filter((monster) => monster.id !== id)
+        host.death()
+        this.notify(`${monsterNames[kind]} пойман и убит: это был ${host.name}.`)
+    }
+
+    /** The witch kills; if seen, heroes hunt her, or without heroes she is burned. */
+    private witchAttack() {
         const state = this.game.randomEventState!
         const witch = this.witch()
         if (!witch || state.capturedWitchId === witch.id) return
-        const residents = this.residents()
-        const victim = residents[Math.floor(Math.random() * residents.length)]
-        if (victim) {
-            victim.death()
-            this.notify(`Ведьма убила жителя ${victim.name}.`)
+        const victim = this.randomVictim()
+        if (!victim) return
+        victim.death()
+        this.notify(`Ведьма убила жителя ${victim.name}.`)
+        if (state.witchExposed || Math.random() >= WITCH_EXPOSE_CHANCE) return
+        const hasHeroes = this.game.actors.some(
+            (actor) => actor instanceof HeroActor && !actor.isDead() && actor.id !== state.capturedThiefId,
+        )
+        if (hasHeroes) {
+            state.witchExposed = true
+            this.notify('Ведьму заметили! Герои идут за ней.')
+            return
         }
-        if (Math.random() >= WITCH_EXPOSE_CHANCE) return
         state.capturedWitchId = witch.id
         this.settlementAI.requestSpecialStructure(ActorType.WitchPyre)
         this.notify('Жители раскрыли попытку убийства. Ведьма схвачена. ИИ готовит костёр за 15 дерева.')

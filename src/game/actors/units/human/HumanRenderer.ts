@@ -36,6 +36,7 @@ import { bindCarryPose } from './carryPose'
 import { type EquipmentSlot, type ItemId } from './equipment'
 import { carriedLogModel, equipmentModels } from './equipmentModels'
 import { type AdventurerClass, type HumanActor } from './HumanActor'
+import { createNightForm } from './nightForms'
 import fighterModelUrl from './models/adventurers/Warrior.glb'
 import rogueModelUrl from './models/adventurers/Rogue.glb'
 import wizardModelUrl from './models/adventurers/Wizard.glb'
@@ -393,8 +394,29 @@ export class HumanRenderer extends WalkableActorRenderer<HumanActor> {
         return kind === 'dropWood' ? animation.pickup : animation[kind]
     }
 
+    /** Swaps a secret monster's villager model for its night form and back. */
+    private updateNightForms() {
+        const monsters = this.game.randomEventState?.monsters ?? []
+        const night = this.game.isNight
+        for (const [actor, group] of this.actorGroupMap) {
+            const monster = night ? monsters.find((entry) => entry.id === actor.id) : undefined
+            const current = group.getObjectByName('nightForm')
+            if (!monster === !current) continue
+            const model = group.getObjectByName(ACTOR_MODEL_OBJECT3D_NAME)
+            if (monster) {
+                const form = createNightForm(monster.kind)
+                form.name = 'nightForm'
+                group.add(form)
+            } else {
+                current?.removeFromParent()
+            }
+            if (model) model.visible = !monster
+        }
+    }
+
     protected updatePosition(clockInfo: ClockInfo) {
         super.updatePosition(clockInfo)
+        this.updateNightForms()
         const { deltaTime } = clockInfo
         if (deltaTime <= 0) return
 

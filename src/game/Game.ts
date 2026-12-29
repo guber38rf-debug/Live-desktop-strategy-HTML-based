@@ -94,7 +94,7 @@ export class Game {
     loop: any
     public settlementLevel = 1
     public questState?: QuestState
-    public randomEventState?: { elapsedGameMs: number; nextEventGameMs: number; missingVillager?: { name: string; remainingGameMs: number; searchPartyIds: string[] }; capturedThiefId?: string; capturedWitchId?: string }
+    public randomEventState?: { elapsedGameMs: number; nextEventGameMs: number; missingVillager?: { name: string; remainingGameMs: number; searchPartyIds: string[] }; capturedThiefId?: string; capturedWitchId?: string; witchExposed?: boolean; witchNight?: number; monsters?: { id: string; kind: 'vampire' | 'werewolf'; night: number }[] }
     public invasionState?: InvasionState
     public readonly invasion = new SkeletonInvasion(this)
     private readonly heroDefense = new HeroDefense(this)

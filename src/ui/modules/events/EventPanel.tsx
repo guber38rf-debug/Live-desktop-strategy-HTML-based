@@ -12,6 +12,8 @@ const events: [RandomEventTestId, string][] = [
     ['fire', 'Пожар'],
     ['epidemic', 'Эпидемия'],
     ['witchArrives', 'Ведьма'],
+    ['vampire', 'Вампир'],
+    ['werewolf', 'Оборотень'],
     ['attackWarning', 'Предупреждение нападения'],
 ]
 
@@ -44,6 +46,8 @@ export const EventPanel = ({ game, onTriggerEvent, onTriggerBirds, onNewGame }: 
         missingResident: !!game.randomEventState?.missingVillager,
         thievesArrive: !!game.randomEventState?.capturedThiefId,
         witchArrives: game.actors.some((actor) => actor.type === 'Witch') || !!game.randomEventState?.capturedWitchId,
+        vampire: !!game.randomEventState?.monsters?.some((monster) => monster.kind === 'vampire'),
+        werewolf: !!game.randomEventState?.monsters?.some((monster) => monster.kind === 'werewolf'),
     }
 
     return (
