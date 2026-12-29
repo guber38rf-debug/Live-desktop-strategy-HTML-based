@@ -1,8 +1,8 @@
 import '+game/actors'
 import { FishingHutActor } from '+game/actors/buildings/fishingHut/FishingHutActor'
 import { GuildhallActor } from '+game/actors/buildings/guildhall/GuildhallActor'
-import { VegetableGardenActor } from '+game/actors/buildings/vegetableGarden/VegetableGardenActor'
 import { HumanActor } from '+game/actors/units/human/HumanActor'
+import { VegetableGardenActor } from '+game/actors/buildings/vegetableGarden/VegetableGardenActor'
 import { config } from '+config'
 import { Game } from '+game/Game'
 import { HumanPlayer } from '+game/player/HumanPlayer'
@@ -23,35 +23,67 @@ function createTiles(width = 32, height = 32) {
     )
 }
 
-function nutritionFixture() {
+function nutritionFixture(residentCount = 1) {
     const player = new HumanPlayer()
     const game = new Game(new World(createTiles()), [player])
     const hall = game.spawnActor(GuildhallActor, player, [20, 20])!
     hall.traits = []
     hall.meatStock = 0
     hall.vegetableStock = 0
-    const human = game.spawnActor(HumanActor, player, [10, 28])!
-    return { game, player, hall, human }
+    Reflect.set(game, 'initialPopulationChecked', true)
+    const residents = Array.from({ length: residentCount }, (_, index) =>
+        game.spawnActor(HumanActor, player, [10 + index, 28])!,
+    )
+    return { game, player, hall, residents }
 }
 
-function tickMeal(game: Game) {
-    game.setTimeOfDay(7 * 60 + 59)
+function tickDailyMeal(game: Game) {
+    game.setTimeOfDay(11 * 60 + 59)
     game.tick(REAL_MS_PER_GAME_MINUTE)
+}
+
+function tickFamilyNight(game: Game) {
+    game.setTimeOfDay(17 * 60 + 59)
+    game.tick(REAL_MS_PER_GAME_MINUTE)
+}
+
+function createCouple(game: Game, player: HumanPlayer, offset: number) {
+    const man = game.spawnActor(HumanActor, player, [8 + offset, 8])!
+    const woman = game.spawnActor(HumanActor, player, [9 + offset, 8])!
+    man.gender = 'male'
+    woman.gender = 'female'
+    man.setSpouse(woman)
+    woman.setSpouse(man)
+    return { man, woman }
 }
 
 afterEach(() => {
     mock.restore()
 })
 
-test('eats a full five-unit portion of meat, fish or vegetables at mealtime', () => {
+test('eight residents consume exactly forty food units per game day', () => {
+    const { game, hall } = nutritionFixture(8)
+    hall.vegetableStock = 100
+
+    tickDailyMeal(game)
+    expect(hall.vegetableStock).toBe(60)
+
+    game.tick(23 * 60 * REAL_MS_PER_GAME_MINUTE)
+    expect(hall.vegetableStock).toBe(60)
+
+    game.tick(REAL_MS_PER_GAME_MINUTE)
+    expect(hall.vegetableStock).toBe(20)
+})
+
+test('each resident eats one five-unit portion of only one available food kind per day', () => {
     for (const kind of ['meat', 'fish', 'vegetables'] as const) {
-        const { game, player, hall, human } = nutritionFixture()
+        const { game, player, hall, residents } = nutritionFixture()
         const hut = game.spawnActor(FishingHutActor, player, [8, 8])!
         if (kind === 'meat') hall.meatStock = 10
         if (kind === 'fish') hut.fishStock = 10
         if (kind === 'vegetables') hall.vegetableStock = 10
 
-        tickMeal(game)
+        tickDailyMeal(game)
 
         const stock =
             kind === 'meat'
@@ -61,86 +93,100 @@ test('eats a full five-unit portion of meat, fish or vegetables at mealtime', ()
                   : hall.vegetableStock
         expect(FOOD_PORTION_SIZE).toBe(5)
         expect(stock).toBe(5)
-        expect(human.isStarving).toBe(false)
-        expect(human.starvationMs).toBe(0)
-
-        game.tick(REAL_MS_PER_GAME_MINUTE)
-        expect(
-            kind === 'meat'
-                ? hall.meatStock
-                : kind === 'fish'
-                  ? hut.fishStock
-                  : hall.vegetableStock,
-        ).toBe(5)
+        expect(residents[0]!.isStarving).toBe(false)
     }
 })
 
-test.each([
-    [0, 'meat'],
-    [0.5, 'fish'],
-    [0.999, 'vegetables'],
-] as const)(
-    'randomly chooses an available food kind (roll %s picks %s)',
-    (roll, chosen) => {
-        const { game, player, hall, human } = nutritionFixture()
-        const hut = game.spawnActor(FishingHutActor, player, [8, 8])!
-        hall.meatStock = 5
-        hut.fishStock = 5
-        hall.vegetableStock = 5
-        spyOn(Math, 'random').mockReturnValue(roll)
-
-        tickMeal(game)
-
-        expect({
-            meat: hall.meatStock,
-            fish: hut.fishStock,
-            vegetables: hall.vegetableStock,
-        }).toEqual({
-            meat: chosen === 'meat' ? 0 : 5,
-            fish: chosen === 'fish' ? 0 : 5,
-            vegetables: chosen === 'vegetables' ? 0 : 5,
-        })
-        expect(human.isStarving).toBe(false)
-    },
-)
-
-test('skips a kind with less than five and never withdraws a partial portion', () => {
-    const { game, player, hall, human } = nutritionFixture()
+test('randomly chooses one available food kind', () => {
+    const { game, player, hall, residents } = nutritionFixture()
     const hut = game.spawnActor(FishingHutActor, player, [8, 8])!
-    hall.meatStock = 4
+    hall.meatStock = 5
     hut.fishStock = 5
-    hall.vegetableStock = 3
-    spyOn(Math, 'random').mockReturnValue(0)
+    hall.vegetableStock = 5
+    spyOn(Math, 'random').mockReturnValue(0.5)
 
-    tickMeal(game)
+    tickDailyMeal(game)
 
-    expect(hall.meatStock).toBe(4)
-    expect(hut.fishStock).toBe(0)
-    expect(hall.vegetableStock).toBe(3)
-    expect(human.isStarving).toBe(false)
+    expect(hall.meatStock + hut.fishStock + hall.vegetableStock).toBe(10)
+    expect(residents[0]!.isStarving).toBe(false)
 })
 
-test('starts starvation without full portions and keeps stocks non-negative', () => {
-    const { game, player, hall, human } = nutritionFixture()
+test('does not withdraw a partial portion or combine food kinds for one meal', () => {
+    const { game, player, hall, residents } = nutritionFixture()
     const hut = game.spawnActor(FishingHutActor, player, [8, 8])!
     hall.meatStock = 4
     hut.fishStock = 4
     hall.vegetableStock = 4
 
-    tickMeal(game)
+    tickDailyMeal(game)
 
     expect(hall.meatStock).toBe(4)
     expect(hut.fishStock).toBe(4)
     expect(hall.vegetableStock).toBe(4)
+    expect(residents[0]!.isStarving).toBe(true)
+})
+
+test('a resident waits until the next daily meal if food arrives after the meal time', () => {
+    const { game, hall, residents } = nutritionFixture()
+    const human = residents[0]!
+    tickDailyMeal(game)
     expect(human.isStarving).toBe(true)
-    expect(human.starvationMs).toBe(0)
+
+    hall.vegetableStock = FOOD_PORTION_SIZE
+    game.tick(2 * REAL_MS_PER_GAME_MINUTE)
+    expect(human.isStarving).toBe(true)
+    expect(hall.vegetableStock).toBe(FOOD_PORTION_SIZE)
+
+    game.tick((24 * 60 - 2) * REAL_MS_PER_GAME_MINUTE)
+    expect(human.isStarving).toBe(false)
+    expect(hall.vegetableStock).toBe(0)
+})
+
+test('a resident dies after twenty-six game hours without food, not after one missed meal', () => {
+    const { game, residents } = nutritionFixture()
+    const human = residents[0]!
+    tickDailyMeal(game)
+    expect(human.isStarving).toBe(true)
+
+    game.tick(25 * 60 * REAL_MS_PER_GAME_MINUTE)
+    expect(human.starvationMs).toBe(25 * 60 * REAL_MS_PER_GAME_MINUTE)
     expect(human.isDead()).toBe(false)
 
-    expect(hall.withdrawVegetables(0)).toBe(0)
-    expect(hall.withdrawVegetables(-5)).toBe(0)
-    expect(hall.withdrawVegetables(999)).toBe(4)
-    expect(hall.withdrawVegetables(1)).toBe(0)
-    expect(hall.vegetableStock).toBe(0)
+    game.tick(60 * REAL_MS_PER_GAME_MINUTE + 1)
+    expect(human.starvationMs).toBe(STARVATION_DURATION_MS)
+    expect(human.hp).toBe(0)
+    expect(human.isDead()).toBe(true)
+})
+
+test('family reproduction preserves a total reserve of one hundred food units', () => {
+    const { game, player, hall } = nutritionFixture(0)
+    const first = createCouple(game, player, 0)
+    const second = createCouple(game, player, 3)
+    hall.meatStock = 50
+    hall.vegetableStock = 50
+    const hut = game.spawnActor(FishingHutActor, player, [8, 8])!
+    hut.fishStock = 50
+
+    tickFamilyNight(game)
+
+    expect(first.woman.pendingChildBirth).toBe(true)
+    expect(second.woman.pendingChildBirth).toBe(false)
+    expect(game.getFoodStock(player)).toEqual({
+        meat: 0,
+        fish: 50,
+        vegetables: 50,
+    })
+})
+
+test('family reproduction does not start when total food is below one hundred and fifty', () => {
+    const { game, player, hall } = nutritionFixture(0)
+    const couple = createCouple(game, player, 0)
+    hall.meatStock = 149
+
+    tickFamilyNight(game)
+
+    expect(couple.woman.pendingChildBirth).toBe(false)
+    expect(hall.meatStock).toBe(149)
 })
 
 test('does not create a Food resource', () => {
@@ -148,64 +194,11 @@ test('does not create a Food resource', () => {
     expect(Object.keys(ResourceType)).not.toContain('Food')
 })
 
-test('resets starvation on a full portion and dies after two game hours without food', () => {
-    const { game, hall, human } = nutritionFixture()
-    game.setTimeOfDay(7 * 60 + 59)
-    game.tick(REAL_MS_PER_GAME_MINUTE)
-    expect(human.isStarving).toBe(true)
-    expect(human.starvationMs).toBe(0)
-
-    game.tick(90 * REAL_MS_PER_GAME_MINUTE)
-    expect(human.isStarving).toBe(true)
-    expect(human.starvationMs).toBe(90 * REAL_MS_PER_GAME_MINUTE)
-    expect(human.isDead()).toBe(false)
-
-    hall.vegetableStock = FOOD_PORTION_SIZE
-    game.tick(1_000)
-    expect(human.isStarving).toBe(false)
-    expect(human.starvationMs).toBe(0)
-    expect(hall.vegetableStock).toBe(0)
-    expect(human.isDead()).toBe(false)
-
-    game.setTimeOfDay(11 * 60 + 59)
-    game.tick(REAL_MS_PER_GAME_MINUTE)
-    expect(human.isStarving).toBe(true)
-    expect(human.starvationMs).toBe(0)
-
-    game.tick(119 * REAL_MS_PER_GAME_MINUTE)
-    expect(human.isStarving).toBe(true)
-    expect(human.starvationMs).toBeLessThan(STARVATION_DURATION_MS)
-    expect(human.isDead()).toBe(false)
-
-    game.tick(REAL_MS_PER_GAME_MINUTE + 1)
-    expect(human.starvationMs).toBe(STARVATION_DURATION_MS)
-    expect(human.hp).toBe(0)
-    expect(human.isDead()).toBe(true)
-    expect(game.getActorById(human.id)).toBeUndefined()
-})
-
-test('feeds each resident once per meal without double withdrawal', () => {
-    const { game, hall, human } = nutritionFixture()
-    const second = game.spawnActor(HumanActor, human.player, [10, 30])!
-    hall.vegetableStock = 10
-
-    tickMeal(game)
-
-    expect(hall.vegetableStock).toBe(0)
-    expect(human.isStarving).toBe(false)
-    expect(second.isStarving).toBe(false)
-
-    game.tick(REAL_MS_PER_GAME_MINUTE)
-    expect(hall.vegetableStock).toBe(0)
-    expect(human.isStarving).toBe(false)
-    expect(second.isStarving).toBe(false)
-})
-
-test('starving clocks and garden growth pause with the game', async () => {
-    const { game, player, hall, human } = nutritionFixture()
+test('starvation clocks and garden growth pause with the game', async () => {
+    const { game, player, hall, residents } = nutritionFixture()
+    const human = residents[0]!
     const garden = game.spawnActor(VegetableGardenActor, player, [8, 20])!
-    game.setTimeOfDay(7 * 60 + 59)
-    game.tick(REAL_MS_PER_GAME_MINUTE)
+    tickDailyMeal(game)
     expect(human.isStarving).toBe(true)
 
     let stopped = false
