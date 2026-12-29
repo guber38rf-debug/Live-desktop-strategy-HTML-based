@@ -70,7 +70,10 @@ import { type WildlifeJSON, WildlifePopulation } from './world/WildlifePopulatio
 import { type WordJSON, World } from './world/World'
 
 const DAY_MINUTES = 24 * 60
-const MEAL_MINUTES = [8 * 60, 12 * 60, 18 * 60]
+const MEAL_MINUTES = [12 * 60]
+const FAMILY_FOOD_PORTION_SIZE = 25
+const FAMILY_FOOD_COST = FAMILY_FOOD_PORTION_SIZE * 2
+const FAMILY_FOOD_RESERVE = 100
 type FoodKind = 'meat' | 'fish' | 'vegetables'
 const BUILDING_APRON_RADIUS = 5
 const constructionApproachOffsets: Position[] = [
@@ -394,20 +397,29 @@ export class Game {
     private familyFoodPortionsAvailable(player: Player): number {
         const stock = this.getFoodStock(player)
         return (
-            Math.floor((stock.meat ?? 0) / 25) +
-            Math.floor((stock.fish ?? 0) / 25) +
-            Math.floor((stock.vegetables ?? 0) / 25)
+            Math.floor((stock.meat ?? 0) / FAMILY_FOOD_PORTION_SIZE) +
+            Math.floor((stock.fish ?? 0) / FAMILY_FOOD_PORTION_SIZE) +
+            Math.floor((stock.vegetables ?? 0) / FAMILY_FOOD_PORTION_SIZE)
         )
     }
 
     private withdrawFamilyFoodPortion(player: Player): boolean {
         const stock = this.getFoodStock(player)
         for (const kind of ['meat', 'fish', 'vegetables'] as const) {
-            if ((stock[kind] ?? 0) < 25) continue
-            this.withdrawFood(player, kind, 25)
+            if ((stock[kind] ?? 0) < FAMILY_FOOD_PORTION_SIZE) continue
+            this.withdrawFood(player, kind, FAMILY_FOOD_PORTION_SIZE)
             return true
         }
         return false
+    }
+
+    private canAffordFamilyFood(player: Player): boolean {
+        const stock = this.getFoodStock(player)
+        const totalFood = stock.meat + stock.fish + stock.vegetables
+        return (
+            totalFood >= FAMILY_FOOD_RESERVE + FAMILY_FOOD_COST &&
+            this.familyFoodPortionsAvailable(player) >= 2
+        )
     }
 
     private processFamilyNight(): void {
@@ -431,7 +443,7 @@ export class Game {
                 man.spouseId !== woman.id
             ) continue
 
-            if (this.familyFoodPortionsAvailable(woman.player) < 2) continue
+            if (!this.canAffordFamilyFood(woman.player)) continue
             if (!this.withdrawFamilyFoodPortion(woman.player)) continue
             if (!this.withdrawFamilyFoodPortion(woman.player)) continue
             woman.pendingChildBirth = true
@@ -452,7 +464,7 @@ export class Game {
             if (index < 0) continue
 
             const woman = women[index]
-            if (this.familyFoodPortionsAvailable(man.player) < 2) continue
+            if (!this.canAffordFamilyFood(man.player)) continue
             if (!this.withdrawFamilyFoodPortion(man.player)) continue
             if (!this.withdrawFamilyFoodPortion(man.player)) continue
 
@@ -522,17 +534,8 @@ private processAging(deltaMs: number): void {
         const elapsedMinutes = deltaMs / REAL_MS_PER_GAME_MINUTE
         if (!(elapsedMinutes > 0)) return
 
-        // Hungry residents eat immediately once a full portion becomes available.
-        for (const actor of [...this.actors]) {
-            if (
-                !isHumanActor(actor) ||
-                actor.isAdventurer ||
-                actor.isDead() ||
-                !actor.starving
-            )
-                continue
-            if (this.feedResident(actor)) actor.receiveMeal()
-        }
+        // One five-unit ration is served per resident each day at 12:00.
+        // A missed ration is not replaced by an extra meal later in the same day.
 
         const mealEvents: number[] = []
         for (const meal of MEAL_MINUTES) {
