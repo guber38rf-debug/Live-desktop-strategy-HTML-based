@@ -51,6 +51,7 @@ export enum ActorType {
     Skeleton = 'Skeleton',
     Trader = 'Trader',
     Dragon = 'Dragon',
+    Witch = 'Witch',
 }
 
 export const actorTypesByCategory = {

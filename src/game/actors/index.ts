@@ -71,6 +71,8 @@ import { DeerActor } from './units/deer/DeerActor'
 import { DeerRenderer } from './units/deer/DeerRenderer'
 import { DragonActor } from './units/dragon/DragonActor'
 import { DragonRenderer } from './units/dragon/DragonRenderer'
+import { WitchActor } from './units/witch/WitchActor'
+import { WitchRenderer } from './units/witch/WitchRenderer'
 import { HumanActor } from './units/human/HumanActor'
 import { HumanRenderer } from './units/human/HumanRenderer'
 import { HeroActor } from './units/human/HeroActor'
@@ -109,6 +111,7 @@ export const actorRenderers = [
     DeerRenderer,
     SkeletonRenderer,
     DragonRenderer,
+    WitchRenderer,
     TorchRenderer,
     GallowsRenderer,
     WitchPyreRenderer,
@@ -235,6 +238,9 @@ export const actorByType: Record<
     [ActorType.Trader]: { actorClass: TraderActor },
     [ActorType.Deer]: {
         actorClass: DeerActor,
+    },
+    [ActorType.Witch]: {
+        actorClass: WitchActor,
     },
     [ActorType.Dragon]: {
         actorClass: DragonActor,

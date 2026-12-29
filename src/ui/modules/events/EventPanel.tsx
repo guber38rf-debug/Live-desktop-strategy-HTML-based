@@ -43,7 +43,7 @@ export const EventPanel = ({ game, onTriggerEvent, onTriggerBirds, onNewGame }: 
     const running: Partial<Record<RandomEventTestId, boolean>> = {
         missingResident: !!game.randomEventState?.missingVillager,
         thievesArrive: !!game.randomEventState?.capturedThiefId,
-        witchArrives: !!game.randomEventState?.capturedWitchId,
+        witchArrives: game.actors.some((actor) => actor.type === 'Witch') || !!game.randomEventState?.capturedWitchId,
     }
 
     return (

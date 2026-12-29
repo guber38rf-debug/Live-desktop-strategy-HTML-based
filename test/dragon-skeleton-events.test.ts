@@ -32,6 +32,8 @@ const { ActorType } = await import('+game/types')
 const { World } = await import('+game/world/World')
 const { Tile } = await import('+game/world/Tile')
 
+const { RandomEventManager } = await import('+game/events/RandomEventManager')
+
 type Game = InstanceType<typeof Game>
 type HumanPlayer = InstanceType<typeof HumanPlayer>
 
@@ -88,4 +90,30 @@ test('invasion warns, spawns 50 skeletons and ends when they die', async () => {
     await run(game, 3000, () => !game.invasion.isActive)
     expect(count(game, ActorType.Skeleton)).toBe(0)
     expect(game.invasion.isActive).toBe(false)
+})
+
+test('witch settles, kills one resident a day and dies to nearby heroes', async () => {
+    const { game, human, hall } = setup()
+    const { HumanActor } = await import('+game/actors/units/human/HumanActor')
+    for (let i = 0; i < 6; i++)
+        game.spawnActor(HumanActor, human, [hall.position[0] - 8 + i, hall.position[1] + 8])
+    const messages: string[] = []
+    game.emitter.on('randomEvent', ({ data }) => void messages.push(data))
+    const manager = new RandomEventManager(game, human, { requestSpecialStructure() {} } as any)
+    manager.triggerForTesting('witchArrives')
+    expect(count(game, ActorType.Witch)).toBe(1)
+    const before = count(game, ActorType.Human)
+    const random = Math.random
+    Math.random = () => 0.999
+    ;(manager as any).witchDay()
+    ;(manager as any).witchDay()
+    Math.random = random
+    expect(count(game, ActorType.Human)).toBe(before - 2)
+    const witch = game.actors.find((a) => a.type === ActorType.Witch)!
+    addHeroes(game, human, [witch.position[0] - 4, witch.position[1] - 4], 4)
+    await run(game, 200, () => count(game, ActorType.Witch) === 0)
+    expect(count(game, ActorType.Witch)).toBe(0)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(messages.some((m) => m.startsWith('Ведьма убита'))).toBe(true)
+    manager.destroy()
 })

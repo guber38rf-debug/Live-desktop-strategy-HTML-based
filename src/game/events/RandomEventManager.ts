@@ -1,3 +1,4 @@
+import { WitchActor } from '+game/actors/units/witch/WitchActor'
 import { spawnDragon } from '+game/actors/units/dragon/spawnDragon'
 import { FishingHutActor } from '+game/actors/buildings/fishingHut/FishingHutActor'
 import { GuildhallActor } from '+game/actors/buildings/guildhall/GuildhallActor'
@@ -7,12 +8,14 @@ import { HeroActor } from '+game/actors/units/human/HeroActor'
 import { WoodStorageBuilding } from '+game/core/WoodStorageBuilding'
 import type { Game } from '+game/Game'
 import type { HumanPlayer } from '+game/player/HumanPlayer'
+import { PlayerType } from '+game/player/types'
 import { ActorType, type Position } from '+game/types'
 import { GallowsActor } from '+game/actors/special/GallowsActor'
 import { WitchPyreActor } from '+game/actors/special/WitchPyreActor'
 import type { SettlementAI } from '+game/ai/SettlementAI'
 
 const GAME_DAY_MS = 2_880_000
+const WITCH_EXPOSE_CHANCE = 0.1
 export const DRAGON_DAILY_CHANCE = 0.01
 
 type ResourceStock = {
@@ -83,6 +86,8 @@ export class RandomEventManager {
 
         if (state.elapsedGameMs < state.nextEventGameMs) return
         state.nextEventGameMs += GAME_DAY_MS
+        // Before the new event, so a witch who has just arrived waits a day.
+        this.witchDay()
         this.triggerRandomEvent()
         // Separate roll: the weights of the other events stay unchanged.
         if (Math.random() < DRAGON_DAILY_CHANCE) spawnDragon(this.game)
@@ -93,7 +98,7 @@ export class RandomEventManager {
         if (
             (eventId === 'missingResident' && state.missingVillager) ||
             (eventId === 'thievesArrive' && state.capturedThiefId) ||
-            (eventId === 'witchArrives' && state.capturedWitchId)
+            (eventId === 'witchArrives' && (state.capturedWitchId || this.witch()))
         ) {
             this.notify('Это событие уже идёт.')
             return
@@ -270,16 +275,34 @@ export class RandomEventManager {
         this.notify('Стража поймала вора. ИИ строит виселицу за 20 дерева для казни.')
     }
 
+    private witch() {
+        return this.game.actors.find(
+            (actor): actor is WitchActor => actor instanceof WitchActor && !actor.isDead(),
+        )
+    }
+
     private witchArrives() {
+        if (this.game.randomEventState!.capturedWitchId || this.witch()) return
+        const position = this.findNearHallPosition()
+        const owner = this.game.players.find((player) => player.type === PlayerType.Nature)
+        if (!position || !owner) return
+        this.game.addActor(new WitchActor(this.game, owner, position))
+        this.notify('Ведьма поселилась в поселении. Каждый день она будет убивать жителя.')
+    }
+
+    /** One victim a day, then a chance that the residents catch her. */
+    private witchDay() {
+        const state = this.game.randomEventState!
+        const witch = this.witch()
+        if (!witch || state.capturedWitchId === witch.id) return
         const residents = this.residents()
-        if (residents.length && Math.random() < 0.9) {
-            const victim = residents[Math.floor(Math.random() * residents.length)]!
+        const victim = residents[Math.floor(Math.random() * residents.length)]
+        if (victim) {
             victim.death()
-            this.notify(`Ведьма убила жителя ${victim.name}. Её преступление осталось незамеченным.`)
-            return
+            this.notify(`Ведьма убила жителя ${victim.name}.`)
         }
-        const witch = this.spawnEventPerson('Ведьма', 'wizard')
-        if (witch) this.game.randomEventState!.capturedWitchId = witch.id
+        if (Math.random() >= WITCH_EXPOSE_CHANCE) return
+        state.capturedWitchId = witch.id
         this.settlementAI.requestSpecialStructure(ActorType.WitchPyre)
         this.notify('Жители раскрыли попытку убийства. Ведьма схвачена. ИИ готовит костёр за 15 дерева.')
     }
@@ -365,7 +388,7 @@ export class RandomEventManager {
         return heroes
     }
 
-    private spawnEventPerson(name: string, adventurerClass: 'rogue' | 'wizard') {
+    private spawnEventPerson(name: string, adventurerClass: 'rogue') {
         const position = this.findNearHallPosition()
         if (!position) return undefined
         const actor = this.game.spawnActor(HeroActor, this.player, position)

@@ -26,6 +26,7 @@ const isEventStart = (message: string) =>
     message.startsWith('Стража поймала вора') ||
     message.startsWith('Жители раскрыли попытку убийства') ||
     message.startsWith('Дракон появился') ||
+    message.startsWith('Ведьма поселилась') ||
     message.startsWith('Нашествие скелетов!')
 
 const isEventFinish = (message: string) =>
@@ -34,6 +35,7 @@ const isEventFinish = (message: string) =>
     message.startsWith('Вор казнён') ||
     message.startsWith('Ведьма сожжена') ||
     message.startsWith('Дракон улетел') ||
+    message.startsWith('Ведьма убита героями') ||
     message.startsWith('Дракон повержен') ||
     message.startsWith('Нашествие отражено')
 

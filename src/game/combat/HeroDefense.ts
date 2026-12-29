@@ -10,6 +10,8 @@ const MELEE_TILES = 1.5
 const DRAGON_MELEE_TILES = 3
 const RANGED_TILES = 7
 const COOLDOWN_TICKS = 2
+/** Heroes strike a witch who wanders close, but do not hunt her across the map. */
+const WITCH_NOTICE_TILES = 4
 
 /** Lets idle heroes notice, approach and strike the dragon and skeletons. */
 export class HeroDefense {
@@ -18,9 +20,13 @@ export class HeroDefense {
     constructor(private readonly game: Game) {}
 
     public tick() {
+        const captured = this.game.randomEventState?.capturedWitchId
         const threats = this.game.actors.filter(
             (actor) =>
-                (actor.type === ActorType.Dragon || actor.type === ActorType.Skeleton) && !actor.isDead(),
+                (actor.type === ActorType.Dragon ||
+                    actor.type === ActorType.Skeleton ||
+                    (actor.type === ActorType.Witch && actor.id !== captured)) &&
+                !actor.isDead(),
         )
         if (!threats.length) return
         const prisoners = [
@@ -49,6 +55,7 @@ export class HeroDefense {
         for (const threat of threats) {
             if (threat.isDead()) continue
             const d = distanceBetweenPoints(hero.position, threat.position)
+            if (threat.type === ActorType.Witch && d > WITCH_NOTICE_TILES) continue
             if (d < distance) [nearest, distance] = [threat, d]
         }
         if (!nearest) return
