@@ -1,3 +1,4 @@
+import { routeToHall } from './arrival'
 import { config } from '+config/config'
 import { PICKUP_TICKS } from '+game/const'
 import { type Actor } from '+game/core/Actor'
@@ -53,6 +54,7 @@ export class HumanActor extends WalkableActor {
     public name = generateHumanName(this.gender)
     /** Age measured in in-game milliseconds since birth. */
     public ageGameMs = HUMAN_CHILDHOOD_DAYS * 24 * 60 * 2000
+    public arriving = false
     /** ID of the current spouse, if any. */
     public spouseId?: string
     pendingChildBirth?: boolean
@@ -115,6 +117,7 @@ export class HumanActor extends WalkableActor {
             this.move()
             return
         }
+        if (this.arriving && this.walkIn()) return
         if (!this.canWork) {
             this.walkAround()
             return
@@ -144,6 +147,20 @@ export class HumanActor extends WalkableActor {
         } else {
             this.walkAround()
         }
+    }
+
+    /** A newcomer takes no work or orders until the walk from the map edge ends. */
+    private walkIn() {
+        if (!this.hasPath()) {
+            const path = routeToHall(this.game, this.position)
+            if (!path) {
+                this.arriving = false
+                return false
+            }
+            this.path = path
+        }
+        this.move()
+        return true
     }
 
     public override death() {
@@ -373,6 +390,7 @@ export class HumanActor extends WalkableActor {
             ageGameMs: this.ageGameMs,
             spouseId: this.spouseId,
             pendingChildBirth: this.pendingChildBirth,
+            arriving: this.arriving || undefined,
             isAdventurer: this.isAdventurer,
             adventurerClass: this.adventurerClass,
             equipment: { ...this.equipment },
@@ -391,6 +409,7 @@ export class HumanActor extends WalkableActor {
         ageGameMs,
         spouseId,
         pendingChildBirth,
+        arriving,
         isAdventurer,
         adventurerClass,
         equipment,
@@ -403,6 +422,7 @@ export class HumanActor extends WalkableActor {
     }: HumanActorJSON) {
         super.fromJSON(json)
         this.pendingChildBirth = pendingChildBirth ?? false
+        this.arriving = !!arriving
         this.name = name || this.name
         this.gender = gender === 'female' ? 'female' : 'male'
         this.ageGameMs = Number.isFinite(ageGameMs)
@@ -620,6 +640,7 @@ export class HumanActor extends WalkableActor {
 }
 
 export interface HumanActorJSON extends WalkableActorJSON {
+    arriving?: boolean
     name?: string
     gender?: HumanGender
     ageGameMs?: number

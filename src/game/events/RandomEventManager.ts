@@ -1,3 +1,4 @@
+import { routeToHall } from '+game/actors/units/human/arrival'
 import { WitchActor } from '+game/actors/units/witch/WitchActor'
 import { spawnDragon } from '+game/actors/units/dragon/spawnDragon'
 import { FishingHutActor } from '+game/actors/buildings/fishingHut/FishingHutActor'
@@ -292,16 +293,27 @@ export class RandomEventManager {
         )
     }
 
+    /** A spot on the edge of the map that has a way to the guildhall. */
+    private arrivalFromOutside() {
+        for (let attempt = 0; attempt < 8; attempt++) {
+            const start = this.findSpawnPosition()
+            const path = start && routeToHall(this.game, start)
+            if (start && path) return { start, path }
+        }
+    }
+
     private witchArrives() {
         if (this.game.randomEventState!.capturedWitchId || this.witch()) return
-        const position = this.findNearHallPosition()
+        const arrival = this.arrivalFromOutside()
         const owner = this.game.players.find((player) => player.type === PlayerType.Nature)
-        if (!position || !owner) return
+        if (!arrival || !owner) return
         const state = this.game.randomEventState!
         state.witchExposed = false
         state.witchNight = 0
-        this.game.addActor(new WitchActor(this.game, owner, position))
-        this.notify('Ведьма поселилась в поселении. По ночам она убивает жителей.')
+        const witch = new WitchActor(this.game, owner, arrival.start)
+        witch.path = arrival.path
+        this.game.addActor(witch)
+        this.notify('Ведьма поселилась: идёт в поселение из дальних земель. По ночам она убивает жителей.')
     }
 
     /** Every secret killer acts once a night; by day they live as usual. */
@@ -327,13 +339,14 @@ export class RandomEventManager {
     private addMonster(kind: MonsterKind) {
         const state = this.game.randomEventState!
         if (state.monsters?.some((monster) => monster.kind === kind)) return
-        const adults = this.residents().filter(
-            (resident) => !resident.isChild && !state.monsters?.some(({ id }) => id === resident.id),
-        )
-        const host = adults[Math.floor(Math.random() * adults.length)]
-        if (!host) return
+        // A stranger walks in from the edge of the map, like any refugee.
+        const arrival = this.arrivalFromOutside()
+        const host = arrival && this.game.spawnActor(HumanActor, this.player, arrival.start)
+        if (!arrival || !host) return
+        host.path = arrival.path
+        host.arriving = true
         state.monsters = [...(state.monsters ?? []), { id: host.id, kind, night: 0 }]
-        this.notify(`${monsterNames[kind]} появился среди жителей. Днём его не отличить.`)
+        this.notify(`${monsterNames[kind]} появился: пришёл под видом беженца ${host.name}. Днём он обычный житель.`)
     }
 
     private monsterAttack(id: string, kind: MonsterKind) {

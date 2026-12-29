@@ -1,3 +1,4 @@
+import type { HumanActor } from '+game/actors/units/human/HumanActor'
 import { FloraSpawner } from '+game/actors/flora/FloraSpawner'
 import { FishingHutActor } from '+game/actors/buildings/fishingHut/FishingHutActor'
 import { hasWoodStorage, isGuildhallActor, isHunterHutActor } from '+game/actors/helpers'
@@ -465,14 +466,16 @@ const SettlementStatus = ({
     )
     const population = useSyncExternalStore(
         subscribe,
+        // Residents and the witch living among them; adventurers are guests.
         () =>
-            game
-                .findActorsByType(ActorType.Human)
-                .filter(
-                    (actor) =>
-                        actor.player === humanPlayer &&
-                        !(actor instanceof HeroActor),
-                ).length,
+            game.actors.filter(
+                (actor) =>
+                    !actor.isDead() &&
+                    (actor.type === ActorType.Witch ||
+                        (actor.type === ActorType.Human &&
+                            actor.player === humanPlayer &&
+                            !(actor as HumanActor).isAdventurer)),
+            ).length,
     )
 
     const morale = useSyncExternalStore(

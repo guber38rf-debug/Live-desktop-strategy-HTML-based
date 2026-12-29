@@ -1,4 +1,5 @@
 import { isGuildhallActor } from '+game/actors/helpers'
+import { routeToHall } from '+game/actors/units/human/arrival'
 import { WalkableActor } from '+game/core/WalkableActor'
 import { ActorType, type Position } from '+game/types'
 
@@ -19,6 +20,11 @@ export class WitchActor extends WalkableActor {
         if (this.isDead()) return
         if (this.game.randomEventState?.capturedWitchId === this.id) return this.cancelPath()
         if (this.hasPath() || this.isFindingPath) return this.move()
+        const way = routeToHall(this.game, this.position)
+        if (way) {
+            this.path = way
+            return
+        }
         if (++this.pause < WANDER_PAUSE_TICKS) return
         this.pause = 0
 

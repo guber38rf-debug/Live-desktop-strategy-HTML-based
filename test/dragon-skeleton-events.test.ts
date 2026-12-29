@@ -109,7 +109,9 @@ const withRandom = (value: number, action: () => void) => {
 
 test('a vampire changes at night: unnoticed it kills, noticed it dies', async () => {
     const { game, manager } = await village()
+    const residentsBefore = count(game, ActorType.Human)
     manager.triggerForTesting('vampire')
+    expect(count(game, ActorType.Human)).toBe(residentsBefore + 1)
     const hostId = game.randomEventState!.monsters![0]!.id
     const before = count(game, ActorType.Human)
     const night = (roll: number) => {
@@ -131,6 +133,9 @@ test('heroes leave the witch alone until she is seen', async () => {
     const { game, human, manager } = await village()
     manager.triggerForTesting('witchArrives')
     const witch = game.actors.find((a) => a.type === ActorType.Witch)!
+    const [width] = game.world.getSize()
+    expect(Math.min(...witch.position, width - 1 - witch.position[0], width - 1 - witch.position[1])).toBeLessThanOrEqual(2)
+    witch.position = [40, 40]
     addHeroes(game, human, [witch.position[0] - 4, witch.position[1] - 4], 4)
     await run(game, 20, () => false)
     expect(witch.hp).toBe(witch.maxHp)
