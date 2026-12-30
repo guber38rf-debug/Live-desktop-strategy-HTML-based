@@ -612,6 +612,35 @@ export class SettlementAI {
                 actor.player === this.owner &&
                 !actor.isDead(),
         )
+
+        // Food comes first: a man for every hunting and fishing hut, taken
+        // from the idle or else from the woodcutters, leaving one of those.
+        const takeMan = () => {
+            const man =
+                idle.find((human) => human.gender === 'male' && human.canWork) ??
+                (woodcutters.length > 1
+                    ? woodcutters.find((human) => human.gender === 'male')
+                    : undefined)
+            for (const list of [idle, woodcutters]) {
+                const index = man ? list.indexOf(man) : -1
+                if (index !== -1) list.splice(index, 1)
+            }
+            return man
+        }
+        for (const hut of this.game.actors) {
+            if (!(hut instanceof HunterHutActor) && !(hut instanceof FishingHutActor)) continue
+            if (hut.player !== this.owner || hut.isDead()) continue
+            const staffed = humans.some(
+                ({ profession }) =>
+                    (profession instanceof HunterProfession || profession instanceof FishingProfession) &&
+                    profession.hutId === hut.id,
+            )
+            if (staffed) continue
+            const man = takeMan()
+            if (!man) break
+            hut.recruitment.equip(man)
+            if (hut instanceof HunterHutActor) hunters.push(man)
+        }
         const fishers = humans.filter(
             (human) => human.profession instanceof FishingProfession,
         )
