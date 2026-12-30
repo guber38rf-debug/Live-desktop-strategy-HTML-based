@@ -9,6 +9,7 @@ export const constructionCosts = {
     [ActorType.VegetableGarden]: 300,
     [ActorType.Tavern]: 300,
     [ActorType.MageTower]: 100,
+    [ActorType.ChristmasTree]: 1,
     [ActorType.Barracks]: 450,
     [ActorType.Guildhall]: 600,
     [ActorType.Stakewall]: 30,
