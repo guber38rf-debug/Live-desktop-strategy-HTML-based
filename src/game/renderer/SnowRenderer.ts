@@ -28,7 +28,7 @@ interface SnowPatch {
     pressedUntil: number
 }
 
-const MAX_SNOW_PATCHES = 2200
+const MAX_SNOW_PATCHES = 6500
 const SNOW_PARTICLES = 420
 const PATCH_RESTORE_SECONDS = 5
 
@@ -79,7 +79,6 @@ export class SnowRenderer extends BasicRenderer {
             polygonOffsetFactor: -1,
         })
         this.snowMesh = new InstancedMesh(geometry, material, selected.length)
-        this.snowMesh.instanceMatrix.setUsage(35044)
         this.snowMesh.frustumCulled = false
 
         selected.forEach(([x, y], index) => {
