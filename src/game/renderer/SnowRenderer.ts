@@ -7,12 +7,11 @@ import { TileType } from '+game/world/types'
 import {
     BufferAttribute,
     BufferGeometry,
-    Color,
+    DoubleSide,
     Mesh,
     MeshStandardMaterial,
     Points,
     PointsMaterial,
-    Vector3,
 } from 'three'
 
 import { BasicRenderer } from './lib/BasicRenderer'
@@ -94,7 +93,7 @@ export class SnowRenderer extends BasicRenderer {
             depthWrite: false,
             polygonOffset: true,
             polygonOffsetFactor: -2,
-            side: 2,
+            side: DoubleSide,
         })
         this.snowMesh = new Mesh(this.snowGeometry, snowMaterial)
         this.snowMesh.frustumCulled = false
