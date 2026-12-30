@@ -34,6 +34,7 @@ export const buildingBlueprints = {
     [ActorType.VegetableGarden]: vegetableGardenBlueprint,
     [ActorType.Tavern]: tavernBlueprint,
     [ActorType.MageTower]: mageTowerBlueprint,
+    [ActorType.ChristmasTree]: christmasTreeBlueprint,
     [ActorType.Gallery]: galleryBlueprint,
     [ActorType.StoneGallery]: stoneGalleryBlueprint,
     [ActorType.StoneGalleryStairs]: stoneGalleryStairsBlueprint,
