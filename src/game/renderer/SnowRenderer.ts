@@ -69,7 +69,7 @@ export class SnowRenderer extends BasicRenderer {
             ;[candidates[i], candidates[j]] = [candidates[j]!, candidates[i]!]
         }
         const selected = candidates.slice(0, MAX_SNOW_PATCHES)
-        const geometry = new CircleGeometry(tileSize * 0.47, 7)
+        const geometry = new CircleGeometry(tileSize * stride * 0.58, 7)
         const material = new MeshBasicMaterial({
             color: 0xffffff,
             transparent: true,
