@@ -193,6 +193,12 @@ export class SettlementAI {
             this.countBuildings(ActorType.HunterHut) >= 1 &&
             (!hasFishingGround || this.countBuildings(ActorType.FishingHut) >= 1)
         ) {
+            // Families first: one house goes up before any fence.
+            if (this.countBuildings(ActorType.House) < 1) {
+                if (!this.hasWoodFor(ActorType.House)) return
+                if (this.findPlacement(guildhall.position, ActorType.House)) return
+            }
+
             // Prioritize defensive perimeters before ordinary construction.
             if (!this.buildPerimeter(guildhall.position, 11, humans)) return
             if (

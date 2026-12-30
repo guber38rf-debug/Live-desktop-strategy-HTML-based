@@ -49,3 +49,21 @@ test('four men become builder, hunter, fisher and woodcutter', () => {
         ['Builder', 'Fishing', 'Hunter', 'Woodcutter'],
     )
 })
+
+test('a house is started before any fence', () => {
+    const player = new HumanPlayer()
+    const world = new World(Array.from({ length: 64 }, () => Array.from({ length: 64 }, () => new Tile())))
+    const game = new Game(world, [player])
+    const hall = game.spawnActor(actorByType.Guildhall.actorClass as any, player, [30, 30])! as any
+    hall.woodStock = 5000
+    game.spawnActor(actorByType.WoodCamp.actorClass as any, player, [45, 45])
+    game.spawnActor(actorByType.HunterHut.actorClass as any, player, [45, 15])
+    const man = game.spawnActor(HumanActor, player, [20, 45])!
+    man.gender = 'male'
+    man.setProfession(new BuilderProfession(game, man))
+    ;(new SettlementAI(game, player) as any).updateSettlement()
+    const sites = game.actors
+        .filter((actor) => actor.type === 'ConstructionSite')
+        .map((actor) => (actor as any).buildingType)
+    expect(sites).toEqual(['House'])
+})
