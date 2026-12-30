@@ -1,7 +1,7 @@
-import type { HumanActor } from '+game/actors/units/human/HumanActor'
+import { HumanActor } from '+game/actors/units/human/HumanActor'
 import { FloraSpawner } from '+game/actors/flora/FloraSpawner'
 import { FishingHutActor } from '+game/actors/buildings/fishingHut/FishingHutActor'
-import { hasWoodStorage, isGuildhallActor, isHunterHutActor } from '+game/actors/helpers'
+import { hasWoodStorage, isGuildhallActor, isHunterHutActor, isHumanActor } from '+game/actors/helpers'
 import { Game, type GameJSON } from '+game/Game'
 import { HeroActor } from '+game/actors/units/human/HeroActor'
 import { SettlementAI } from '+game/ai/SettlementAI'
@@ -484,7 +484,8 @@ const SettlementStatus = ({
             const residents = game
                 .findActorsByType(ActorType.Human)
                 .filter(
-                    actor =>
+                    (actor): actor is HumanActor =>
+                        isHumanActor(actor) &&
                         actor.player === humanPlayer &&
                         !actor.isAdventurer &&
                         !actor.isDead(),

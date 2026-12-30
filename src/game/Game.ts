@@ -464,6 +464,7 @@ export class Game {
             if (index < 0) continue
 
             const woman = women[index]
+            if (!woman) continue
             if (!this.canAffordFamilyFood(man.player)) continue
             if (!this.withdrawFamilyFoodPortion(man.player)) continue
             if (!this.withdrawFamilyFoodPortion(man.player)) continue
@@ -507,7 +508,7 @@ export class Game {
 
             child.ageGameMs = 0
             child.pendingChildBirth = false
-            const home = mother.home ?? guildhall
+            const home = mother.home ?? (guildhall && isBuildingActor(guildhall) ? guildhall : undefined)
             if (home) child.setHome(home)
             mother.pendingChildBirth = false
         }

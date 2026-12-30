@@ -24,6 +24,7 @@ const { Game } = await import('+game/Game')
 const { HumanPlayer } = await import('+game/player/HumanPlayer')
 const { SettlementAI } = await import('+game/ai/SettlementAI')
 const { BuilderProfession } = await import('+game/professions/BuilderProfession')
+const { ProfessionType } = await import('+game/professions/types')
 const { World } = await import('+game/world/World')
 const { Tile } = await import('+game/world/Tile')
 
@@ -46,7 +47,7 @@ test('four men become builder, hunter, fisher and woodcutter', () => {
     ai.assignWorkers(men, hall)
     ai.assignWorkers(men, hall)
     expect(men.map((man) => man.profession?.type).sort()).toEqual(
-        ['Builder', 'Fishing', 'Hunter', 'Woodcutter'],
+        [ProfessionType.Builder, ProfessionType.Fishing, ProfessionType.Hunter, ProfessionType.Woodcutter],
     )
 })
 

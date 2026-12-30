@@ -35,6 +35,8 @@ import { FishingHutRenderer } from './buildings/fishingHut/FishingHutRenderer'
 import { StoneMineActor } from './buildings/stoneMine/StoneMineActor'
 import { StoneMineRenderer } from './buildings/stoneMine/StoneMineRenderer'
 import { ClockTowerActor } from './buildings/clockTower/ClockTowerActor'
+import { ChristmasTreeActor } from './buildings/christmasTree/ChristmasTreeActor'
+import { ChristmasTreeRenderer } from './buildings/christmasTree/ChristmasTreeRenderer'
 import { ClockTowerRenderer } from './buildings/clockTower/ClockTowerRenderer'
 import { VegetableGardenActor } from './buildings/vegetableGarden/VegetableGardenActor'
 import { VegetableGardenRenderer } from './buildings/vegetableGarden/VegetableGardenRenderer'
@@ -94,6 +96,7 @@ export const actorRenderers = [
     FishingHutRenderer,
     StoneMineRenderer,
     ClockTowerRenderer,
+    ChristmasTreeRenderer,
     TraderRenderer,
     VegetableGardenRenderer,
     TavernRenderer,
@@ -157,6 +160,7 @@ export const actorByType: Record<
         blueprint: buildingBlueprints[ActorType.StoneMine],
     },
     [ActorType.ClockTower]: { actorClass: ClockTowerActor },
+    [ActorType.ChristmasTree]: { actorClass: ChristmasTreeActor, blueprint: buildingBlueprints[ActorType.ChristmasTree] },
     [ActorType.VegetableGarden]: {
         actorClass: VegetableGardenActor,
         blueprint: buildingBlueprints[ActorType.VegetableGarden],

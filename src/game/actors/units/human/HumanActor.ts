@@ -60,7 +60,7 @@ export class HumanActor extends WalkableActor {
     private sickMs = 0
     /** ID of the current spouse, if any. */
     public spouseId?: string
-    pendingChildBirth?: boolean
+    pendingChildBirth = false
     public maxHp = config.human.hp
 
     public get ageDays(): number {
@@ -710,6 +710,7 @@ export interface HumanActorJSON extends WalkableActorJSON {
     gender?: HumanGender
     ageGameMs?: number
     spouseId?: string
+    pendingChildBirth?: boolean
     isAdventurer?: boolean
     adventurerClass?: AdventurerClass
     equipment?: Equipment
