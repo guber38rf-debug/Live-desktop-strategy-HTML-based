@@ -8,6 +8,7 @@ import { stakewallBlueprint } from '+game/actors/buildings/stakewall/StakewallBl
 import { vegetableGardenBlueprint } from '+game/actors/buildings/vegetableGarden/VegetableGardenBlueprint'
 import { tavernBlueprint } from '+game/actors/buildings/tavern/TavernBlueprint'
 import { mageTowerBlueprint } from '+game/actors/buildings/mageTower/MageTowerBlueprint'
+import { christmasTreeBlueprint } from '+game/actors/buildings/christmasTree/ChristmasTreeBlueprint'
 import { stoneGateBlueprint } from '../stoneGate/stoneGateBlueprint'
 import { stoneWallBlueprint } from '+game/actors/buildings/stoneWall/StoneWallBlueprint'
 import { largeStoneTowerBlueprint, stoneTowerBlueprint } from '../stoneTower/stoneTowerBlueprint'
