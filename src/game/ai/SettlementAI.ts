@@ -1,3 +1,4 @@
+import { assignJobs } from './assignJobs'
 import { HealerHutActor } from '+game/actors/buildings/healerHut/HealerHutActor'
 import { HealerProfession } from '+game/professions/HealerProfession'
 import { ConstructionSiteActor } from '+game/actors/buildings/construction/ConstructionSiteActor'
@@ -67,9 +68,9 @@ const BUILD_ORDER: {
 }[] = [
     { type: ActorType.WoodCamp, key: 'woodCamps' },
     { type: ActorType.HunterHut, key: 'hunterHuts' },
+    { type: ActorType.House, key: 'houses', limit: 1 },
     { type: ActorType.HealerHut, key: 'healerHuts' },
     { type: ActorType.FishingHut, key: 'fishingHuts' },
-    { type: ActorType.House, key: 'houses', limit: 1 },
     { type: ActorType.VegetableGarden, key: 'vegetableGardens' },
     // Stone is required for the chapel/clock tower and mage tower.
     { type: ActorType.StoneMine, key: 'stoneMines' },
@@ -88,6 +89,9 @@ const BUILD_ORDER: {
  */
 export class SettlementAI {
     private elapsedTicks = 0
+    private lastRemaining = -1
+    private stalledCycles = 0
+    private fencePause = 0
     private stopped = false
     private currentLevel = 1
     private initialGuildhallSearchCompleted = false
@@ -153,7 +157,7 @@ export class SettlementAI {
             }
         }
 
-        this.assignWorkers(humans, guildhall)
+        assignJobs(this.game, this.owner, humans, guildhall)
 
         this.currentLevel = Math.max(
             this.currentLevel,
@@ -177,42 +181,11 @@ export class SettlementAI {
                 !actor.isDead(),
         )
         if (activeSites.length) {
-            const builder = builders[0]
-            if (builder) {
+            for (const builder of builders) {
                 for (const site of activeSites) site.assign(builder)
             }
+            this.dropStalledSites(activeSites)
             return
-        }
-
-        // Start defenses only after the first food and wood infrastructure exists.
-        const hasFishingGround = this.game.world.getFishingGrounds().some(
-            (ground) => ground.stock > 0 && ground.shorePositions.length > 0,
-        )
-        if (
-            this.countBuildings(ActorType.WoodCamp) >= 1 &&
-            this.countBuildings(ActorType.HunterHut) >= 1 &&
-            (!hasFishingGround || this.countBuildings(ActorType.FishingHut) >= 1)
-        ) {
-            // Families first: one house goes up before any fence.
-            if (this.countBuildings(ActorType.House) < 1) {
-                if (!this.hasWoodFor(ActorType.House)) return
-                if (this.findPlacement(guildhall.position, ActorType.House)) return
-            }
-
-            // Prioritize defensive perimeters before ordinary construction.
-            if (!this.buildPerimeter(guildhall.position, 11, humans)) return
-            if (
-                this.currentLevel >= 2 &&
-                !this.buildPerimeter(guildhall.position, 18, humans)
-            )
-                return
-
-            if (
-                this.currentLevel >= 4 &&
-                !this.buildPerimeter(guildhall.position, 30, humans)
-            ) return
-
-            if (this.currentLevel >= 4 && !this.upgradePalisades()) return
         }
 
         const goals = LEVEL_GOALS[this.currentLevel - 1]!
@@ -231,7 +204,7 @@ export class SettlementAI {
                 if (this.countBuildings(ActorType.ClockTower) > 0) continue
 
                 const stone = guildhall.stoneStock
-                if (stone < 100) return
+                if (stone < 100) continue
                 if (this.buildClockTower(guildhall)) return
                 continue
             }
@@ -241,7 +214,7 @@ export class SettlementAI {
 
                 const cost = constructionCosts[ActorType.MageTower]
                 const stone = guildhall.stoneStock
-                if (stone < cost) return
+                if (stone < cost) continue
                 if (this.buildMageTower(guildhall)) return
                 continue
             }
@@ -257,7 +230,49 @@ export class SettlementAI {
             if (placement) return
         }
 
+        // Nothing else is wanted: now the defenses.
+        this.buildDefenses(guildhall, humans)
+    }
 
+    private buildDefenses(guildhall: GuildhallActor, humans: HumanActor[]) {
+        if (this.fencePause > 0) {
+            this.fencePause--
+            return
+        }
+        const hasFishingGround = this.game.world.getFishingGrounds().some(
+            (ground) => ground.stock > 0 && ground.shorePositions.length > 0,
+        )
+        if (
+            this.countBuildings(ActorType.WoodCamp) >= 1 &&
+            this.countBuildings(ActorType.HunterHut) >= 1 &&
+            (!hasFishingGround || this.countBuildings(ActorType.FishingHut) >= 1)
+        ) {
+            if (!this.buildPerimeter(guildhall.position, 11, humans)) return
+            if (
+                this.currentLevel >= 2 &&
+                !this.buildPerimeter(guildhall.position, 18, humans)
+            )
+                return
+
+            if (
+                this.currentLevel >= 4 &&
+                !this.buildPerimeter(guildhall.position, 30, humans)
+            ) return
+
+            if (this.currentLevel >= 4 && !this.upgradePalisades()) return
+        }
+    }
+
+    /** A site that takes no wood for five minutes, with wood in store, is cut off. */
+    private dropStalledSites(sites: ConstructionSiteActor[]) {
+        const remaining = sites.reduce((total, site) => total + site.remainingWood, 0)
+        const stalled = remaining === this.lastRemaining && !!this.findWoodStorage()?.woodStock
+        this.lastRemaining = remaining
+        this.stalledCycles = stalled ? this.stalledCycles + 1 : 0
+        if (this.stalledCycles < 40) return
+        for (const site of sites) this.game.removeActor(site)
+        this.stalledCycles = 0
+        this.fencePause = 240
     }
 
     private updateTrading(guildhall: GuildhallActor): void {
@@ -580,313 +595,6 @@ export class SettlementAI {
             return false
         }
         return true
-    }
-
-    private assignWorkers(humans: HumanActor[], guildhall: GuildhallActor) {
-        const livingHumans = humans.filter((human) => !human.isDead() && !human.isAdventurer)
-        const builders = livingHumans.filter(
-            (human) => human.profession instanceof BuilderProfession,
-        )
-        const woodcutters = livingHumans.filter(
-            (human) => human.profession instanceof WoodcutterProfession,
-        )
-        const hunters = livingHumans.filter(
-            (human) => human.profession instanceof HunterProfession,
-        )
-        const guardians = livingHumans.filter(
-            (human) => human.profession instanceof GuardianProfession,
-        )
-        const idle = livingHumans.filter((human) => !human.profession)
-
-        // Always reserve at least one living resident for construction.
-        // Builders are assigned before mines, gardens, or other workplaces
-        // can consume the last available worker.
-        if (!builders.length) {
-            const human =
-                idle.shift() ??
-                woodcutters.pop() ??
-                livingHumans.find((candidate) => !candidate.profession)
-            if (human) {
-                human.setProfession(new BuilderProfession(this.game, human))
-                builders.push(human)
-            }
-        }
-
-        const fishingHuts = this.game.actors.filter(
-            (actor): actor is FishingHutActor =>
-                actor instanceof FishingHutActor &&
-                actor.player === this.owner &&
-                !actor.isDead(),
-        )
-
-        // Food comes first: a man for every hunting and fishing hut, taken
-        // from the idle or else from the woodcutters, leaving one of those.
-        const takeMan = () => {
-            const man =
-                idle.find((human) => human.gender === 'male' && human.canWork) ??
-                (woodcutters.length > 1
-                    ? woodcutters.find((human) => human.gender === 'male')
-                    : undefined)
-            for (const list of [idle, woodcutters]) {
-                const index = man ? list.indexOf(man) : -1
-                if (index !== -1) list.splice(index, 1)
-            }
-            return man
-        }
-        for (const hut of this.game.actors) {
-            if (!(hut instanceof HunterHutActor) && !(hut instanceof FishingHutActor)) continue
-            if (hut.player !== this.owner || hut.isDead()) continue
-            const staffed = humans.some(
-                ({ profession }) =>
-                    (profession instanceof HunterProfession || profession instanceof FishingProfession) &&
-                    profession.hutId === hut.id,
-            )
-            if (staffed) continue
-            const man = takeMan()
-            if (!man) break
-            hut.recruitment.equip(man)
-            if (hut instanceof HunterHutActor) hunters.push(man)
-        }
-        const fishers = humans.filter(
-            (human) => human.profession instanceof FishingProfession,
-        )
-        const stoneMines = this.game.actors.filter(
-            (actor): actor is StoneMineActor =>
-                actor instanceof StoneMineActor &&
-                actor.player === this.owner &&
-                !actor.isDead(),
-        )
-        const miners = humans.filter(
-            (human) => human.profession instanceof MinerProfession,
-        )
-        const assignedMiners = new Set<HumanActor>()
-        const assignedMineIds = new Set<string>()
-
-        for (const mine of stoneMines) {
-            const existing = miners.find(
-                (human) =>
-                    !assignedMiners.has(human) &&
-                    human.profession instanceof MinerProfession &&
-                    human.profession.mineId === mine.id,
-            )
-            if (existing) {
-                assignedMiners.add(existing)
-                assignedMineIds.add(mine.id)
-            }
-        }
-
-        for (const mine of stoneMines) {
-            if (assignedMineIds.has(mine.id)) continue
-
-            const replacement =
-                miners.find((human) => !assignedMiners.has(human)) ?? idle.shift()
-
-            if (replacement) {
-                mine.recruitment.equip(replacement)
-                assignedMiners.add(replacement)
-                assignedMineIds.add(mine.id)
-            }
-        }
-
-        const gardens = this.game.actors.filter(
-            (actor): actor is VegetableGardenActor =>
-                actor instanceof VegetableGardenActor &&
-                actor.player === this.owner &&
-                !actor.isDead(),
-        )
-        const farmers = humans.filter(
-            (human) => human.profession instanceof FarmerProfession,
-        )
-        const assignedFarmers = new Set<HumanActor>()
-        const assignedGardenIds = new Set<string>()
-
-        for (const garden of gardens) {
-            const existing = farmers.find(
-                (human) =>
-                    !assignedFarmers.has(human) &&
-                    human.profession instanceof FarmerProfession &&
-                    human.profession.gardenId === garden.id,
-            )
-            if (existing) {
-                assignedFarmers.add(existing)
-                assignedGardenIds.add(garden.id)
-            }
-        }
-
-        for (const garden of gardens) {
-            if (assignedGardenIds.has(garden.id)) continue
-
-            const replacement =
-                farmers.find((human) => !assignedFarmers.has(human)) ?? idle.shift()
-
-            if (replacement) {
-                garden.recruitment.equip(replacement)
-                assignedFarmers.add(replacement)
-                assignedGardenIds.add(garden.id)
-            }
-        }
-
-        // One healer per healer's house; any healthy man or woman will do.
-        for (const actor of this.game.actors) {
-            if (!(actor instanceof HealerHutActor) || actor.player !== this.owner || actor.isDead()) continue
-            const staffed = humans.some(
-                (human) => human.profession instanceof HealerProfession && human.profession.hutId === actor.id,
-            )
-            if (staffed) continue
-            const healthy = (human: HumanActor) => !human.sick && human.canWork
-            // Not from `idle`: jobs that turn women down still take them off that list.
-            const human =
-                humans.find((candidate) => !candidate.profession && healthy(candidate)) ??
-                woodcutters.find(healthy)
-            if (!human) continue
-            actor.recruitment.equip(human)
-            for (const list of [idle, woodcutters]) {
-                const index = list.indexOf(human)
-                if (index !== -1) list.splice(index, 1)
-            }
-        }
-
-        // Keep the reserved builder available even when the settlement is fully staffed.
-
-        if (!woodcutters.length && idle.length) {
-            const human = idle.shift()!
-            const profession = new WoodcutterProfession(this.game, human)
-            profession.setCamp(this.findWoodStorage() ?? guildhall)
-            human.setProfession(profession)
-            woodcutters.push(human)
-        }
-
-        const huts = this.game.actors.filter(
-            (actor): actor is HunterHutActor =>
-                actor instanceof HunterHutActor &&
-                actor.player === this.owner &&
-                !actor.isDead(),
-        )
-        while (hunters.length < huts.length && idle.length) {
-            const human = idle.shift()!
-            const hut = huts[hunters.length]
-            if (!hut) break
-            hut.recruitment.equip(human)
-            hunters.push(human)
-        }
-
-        const assignedFishers = new Set<HumanActor>()
-        const assignedHutIds = new Set<string>()
-
-        // Preserve fishers already assigned to their own living huts.
-        for (const hut of fishingHuts) {
-            const existing = fishers.find(
-                (human) =>
-                    !assignedFishers.has(human) &&
-                    human.profession instanceof FishingProfession &&
-                    human.profession.hutId === hut.id,
-            )
-
-            if (existing) {
-                assignedFishers.add(existing)
-                assignedHutIds.add(hut.id)
-            }
-        }
-
-        // Fill vacant huts with unassigned fishers before recruiting idle villagers.
-        for (const hut of fishingHuts) {
-            if (assignedHutIds.has(hut.id)) continue
-
-            const replacement =
-                fishers.find((human) => !assignedFishers.has(human)) ?? idle.shift()
-
-            if (replacement) {
-                hut.recruitment.equip(replacement)
-                assignedFishers.add(replacement)
-                assignedHutIds.add(hut.id)
-            }
-        }
-
-        const barracks = this.game.actors.find(
-            (actor) =>
-                actor.type === ActorType.Barracks &&
-                actor.player === this.owner &&
-                !actor.isDead(),
-        )
-        if (barracks && !guardians.length && idle.length) {
-            const human = idle.shift()!
-            human.setProfession(new GuardianProfession(this.game, human))
-        }
-
-        // Mage towers: one mage per tower level (settlement level), assigned
-        // from free residents. Dead mages are replaced when an idle resident
-        // is available.
-        const mageTowers = this.game.actors.filter(
-            (actor): actor is MageTowerActor =>
-                actor instanceof MageTowerActor &&
-                actor.player === this.owner &&
-                !actor.isDead(),
-        )
-        const mages = humans.filter(
-            (human) => human.profession instanceof MageProfession,
-        )
-        const assignedMages = new Set<HumanActor>()
-
-        for (const tower of mageTowers) {
-            for (const mage of mages) {
-                if (
-                    !assignedMages.has(mage) &&
-                    !mage.isDead() &&
-                    mage.profession instanceof MageProfession &&
-                    mage.profession.mageTowerId === tower.id
-                ) {
-                    assignedMages.add(mage)
-                }
-            }
-        }
-
-        for (const tower of mageTowers) {
-            const capacity = tower.getMageCapacity()
-            let assigned = mages.filter(
-                (human) =>
-                    !human.isDead() &&
-                    human.profession instanceof MageProfession &&
-                    human.profession.mageTowerId === tower.id,
-            ).length
-            while (assigned < capacity) {
-                const replacement =
-                    mages.find(
-                        (human) =>
-                            !assignedMages.has(human) &&
-                            !human.isDead() &&
-                            !((human as unknown as { recruitmentOrder?: unknown }).recruitmentOrder) &&
-                            human.profession instanceof MageProfession,
-                    ) ??
-                    idle.find(
-                        (human) =>
-                            !assignedMages.has(human) &&
-                            !human.isDead() &&
-                            !((human as unknown as { recruitmentOrder?: unknown }).recruitmentOrder),
-                    )
-                if (!replacement) break
-                tower.recruitment.equip(replacement)
-                assignedMages.add(replacement)
-                assigned++
-            }
-        }
-
-        // Any villagers left after staffing construction and food/stone jobs
-        // become additional woodcutters. A single woodcutter cannot sustain
-        // the settlement's growing construction demand.
-        while (idle.length) {
-            const human = idle.shift()!
-            const profession = new WoodcutterProfession(this.game, human)
-            profession.setCamp(this.findWoodStorage() ?? guildhall)
-            human.setProfession(profession)
-            woodcutters.push(human)
-        }
-
-        const woodStorage = this.findWoodStorage() ?? guildhall
-        for (const human of woodcutters) {
-            const profession = human.profession
-            if (profession instanceof WoodcutterProfession)
-                profession.setCamp(woodStorage)
-        }
     }
 
     private buildMageTower(guildhall: GuildhallActor): boolean {

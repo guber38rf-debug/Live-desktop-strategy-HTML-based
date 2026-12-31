@@ -1,3 +1,4 @@
+import { HUMAN_LIFESPAN_DAYS } from '+game/actors/units/human/HumanActor'
 import { ConstructionSiteActor } from '+game/actors/buildings/construction/ConstructionSiteActor'
 import {
     constructionCosts,
@@ -196,6 +197,12 @@ export const SelectedList = ({ humanPlayer, renderer }: SelectedListProps) => {
                         </span>
                         {singleActor instanceof HeroActor && (
                             <HeroDetails hero={singleActor} />
+                        )}
+                        {isHumanActor(singleActor) && (
+                            <span className="text-white tabular-nums">
+                                Возраст: {singleActor.ageDays.toFixed(1)} из {HUMAN_LIFESPAN_DAYS} дн.
+                                {singleActor.isChild ? ' (ребёнок)' : ''}
+                            </span>
                         )}
                         {isHumanActor(singleActor) && (
                             <HumanDetails

@@ -332,12 +332,6 @@ export class HumanActor extends WalkableActor {
 
     public setProfession(profession: Profession, savedEquipment?: Equipment) {
         if (!this.canWork) return
-        if (
-            this.gender === 'female' &&
-            profession.type !== ProfessionType.Farmer &&
-            profession.type !== ProfessionType.Healer
-        )
-            return
         this.cancelTavernVisit()
         this.cancelRecruitment()
         if (
@@ -358,6 +352,21 @@ export class HumanActor extends WalkableActor {
             savedEquipment ? savedEquipment.Hands : profession.defaultHeldItem,
         )
         this.equip('Armor', savedEquipment?.Armor ?? profession.defaultArmor)
+        this.game.emitter.emit('professionChanged', this)
+    }
+
+    public get hasRecruitmentOrder() {
+        return !!(this as unknown as { recruitmentOrder?: unknown }).recruitmentOrder
+    }
+
+    public quitJob() {
+        if (!this.profession) return
+        this.profession.reset()
+        this.profession = undefined
+        this.cancelPath()
+        this.cancelResourceAction()
+        this.equip('Hands', null)
+        this.equip('Armor', null)
         this.game.emitter.emit('professionChanged', this)
     }
 
