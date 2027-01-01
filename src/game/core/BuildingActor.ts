@@ -1,3 +1,5 @@
+import type { Actor as DomeAttacker } from '+game/core/Actor'
+import { damageDome, isUnderDome } from '+game/magic/magicDome'
 import { buildingTraitFromJSON } from '+game/actors/buildingTraits'
 import {
     type BuildingTrait,
@@ -10,6 +12,15 @@ import { addPosition, rotatePositionOnGrind } from '+helpers/math'
 import { Actor, type ActorJSON } from './Actor'
 
 export abstract class BuildingActor extends Actor {
+    /** The magic dome stops enemy damage, not accidents such as fire. */
+    public override hit(damage: number, byActor?: DomeAttacker): number {
+        if (byActor && byActor.player !== this.player && isUnderDome(this.game, this)) {
+            damageDome(this.game, damage)
+            return 0
+        }
+        return super.hit(damage, byActor)
+    }
+
     public readonly workerAssignmentLabel?: string
     public releaseWorkers?(): void
 

@@ -69,12 +69,26 @@ export const EventPanel = ({ game, onTriggerEvent, onTriggerBirds, onNewGame }: 
                     </strong>
                 )}
                 {sick > 0 && <strong className="rounded bg-green-900/80 px-2 py-1 text-white">Больных: {sick}</strong>}
+                {!!game.randomEventState?.raid?.warningMs && (
+                    <strong className="rounded bg-red-900/80 px-2 py-1 text-white">Разбойники придут через {Math.ceil(game.randomEventState.raid.warningMs / 1000)} сек.</strong>
+                )}
+                {game.randomEventState?.domeHp !== undefined && (
+                    <strong className="rounded bg-cyan-900/80 px-2 py-1 text-white">Купол: {Math.ceil(game.randomEventState.domeHp)} / 500</strong>
+                )}
+                {game.battle.active && (
+                    <strong className="rounded bg-red-900/80 px-2 py-1 text-white">Армии: красные {game.battle.sim.alive[0]}, синие {game.battle.sim.alive[1]}</strong>
+                )}
                 {skeletons > 0 && <strong className="rounded bg-red-900/80 px-2 py-1 text-white">Скелетов осталось: {skeletons}</strong>}
                 {open && (
                     <div className="grid max-h-[50vh] grid-cols-2 gap-1.5 overflow-y-auto rounded-lg bg-black/70 p-2">
                         {events.map(([id, label]) => (
                             <button key={id} type="button" className={buttonClass} disabled={running[id]} onClick={() => onTriggerEvent(id)}>
                                 {label}
+                            </button>
+                        ))}
+                        {[100, 200, 300, 500].map((size) => (
+                            <button key={size} type="button" className={buttonClass} disabled={game.battle.active} onClick={() => game.battle.start(size)}>
+                                Битва {size}+{size}
                             </button>
                         ))}
                         <button type="button" className={buttonClass} onClick={onTriggerBirds}>Птицы</button>

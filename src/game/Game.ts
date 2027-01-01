@@ -1,3 +1,4 @@
+import { Battle } from './battle/Battle'
 import { config } from '+config/config'
 import { type Player, type PlayerJSON, PlayerType } from '+game/player/types'
 import { removeArrayItem } from '+helpers/array'
@@ -94,9 +95,10 @@ export class Game {
     loop: any
     public settlementLevel = 1
     public questState?: QuestState
-    public randomEventState?: { elapsedGameMs: number; nextEventGameMs: number; missingVillager?: { name: string; remainingGameMs: number; searchPartyIds: string[] }; capturedThiefId?: string; capturedWitchId?: string; witchExposed?: boolean; witchNight?: number; monsters?: { id: string; kind: 'vampire' | 'werewolf'; night: number }[] }
+    public randomEventState?: { raid?: { warningMs: number }; domeHp?: number; burning?: { id: string; ms: number; tick: number }[]; attackWarningMs?: number; domeUp?: boolean; elapsedGameMs: number; nextEventGameMs: number; missingVillager?: { name: string; remainingGameMs: number; searchPartyIds: string[] }; capturedThiefId?: string; capturedWitchId?: string; witchExposed?: boolean; witchNight?: number; monsters?: { id: string; kind: 'vampire' | 'werewolf'; night: number }[] }
     public invasionState?: InvasionState
     public readonly invasion = new SkeletonInvasion(this)
+    public readonly battle = new Battle(this)
     private readonly heroDefense = new HeroDefense(this)
     public speedMultiplier = 1
     /** Time represented by the current tick. */
@@ -190,7 +192,7 @@ export class Game {
     }
 
     public get isNight() {
-        return this.clockMinutes < 6 * 60 || this.clockMinutes >= 18 * 60
+        return this.clockMinutes < 5 * 60 + 30 || this.clockMinutes >= 23 * 60
     }
 
     // Shared, minimal game weather derived from the existing clock. No separate
@@ -270,6 +272,7 @@ export class Game {
         }
         this.heroDefense.tick()
         this.invasion.tick()
+        this.battle.tick(this.deltaMs)
         this.emitter.emit('tick')
     }
 
@@ -382,8 +385,8 @@ export class Game {
         const firstDay = Math.floor(previousMinute / DAY_MINUTES) * DAY_MINUTES
 
         for (let day = firstDay; day <= endMinute; day += DAY_MINUTES) {
-            const dawn = day + 6 * 60
-            const night = day + 18 * 60
+            const dawn = day + 5 * 60 + 30
+            const night = day + 23 * 60
 
             if (dawn > previousMinute && dawn <= endMinute) {
                 this.processFamilyBirths()
@@ -436,7 +439,7 @@ export class Game {
             if (woman.gender !== 'female' || !woman.spouseId) continue
             const man = this.getActorById(woman.spouseId)
             if (
-                !isHumanActor(man) ||
+                !man || !isHumanActor(man) ||
                 man.isDead() ||
                 man.gender !== 'male' ||
                 man.player !== woman.player ||
@@ -463,7 +466,7 @@ export class Game {
             )
             if (index < 0) continue
 
-            const woman = women[index]
+            const woman = women[index]!
             if (!woman) continue
             if (!this.canAffordFamilyFood(man.player)) continue
             if (!this.withdrawFamilyFoodPortion(man.player)) continue
@@ -482,7 +485,7 @@ export class Game {
                 isHumanActor(actor) &&
                 !actor.isDead() &&
                 actor.gender === 'female' &&
-                actor.pendingChildBirth,
+                actor.pendingChildBirth === true,
         )
 
         const guildhall = this.actors.find(
@@ -495,7 +498,7 @@ export class Game {
                 : undefined
 
             if (
-                !isHumanActor(father) ||
+                !father || !isHumanActor(father) ||
                 father.isDead() ||
                 father.spouseId !== mother.id
             ) {
@@ -509,7 +512,7 @@ export class Game {
             child.ageGameMs = 0
             child.pendingChildBirth = false
             const home = mother.home ?? (guildhall && isBuildingActor(guildhall) ? guildhall : undefined)
-            if (home) child.setHome(home)
+            if (home) child.setHome(home as import('./core/BuildingActor').BuildingActor)
             mother.pendingChildBirth = false
         }
     }

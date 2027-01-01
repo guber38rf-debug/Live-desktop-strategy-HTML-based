@@ -308,7 +308,7 @@ export class TraderActor extends WalkableActor {
                             fishHuts.reduce((sum, hut) => sum + hut.fishStock, 0) -
                                 TRADE_RESERVE,
                         )
-                      : Math.max(0, hall.stoneStock - TRADE_RESERVE)
+                      : Math.max(0, hall.stoneStock - 200)
 
             const rate = TRADE_RATES[kind]
             const availableUnits = Number.isFinite(available)

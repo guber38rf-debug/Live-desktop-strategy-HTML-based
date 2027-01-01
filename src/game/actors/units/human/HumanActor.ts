@@ -1,3 +1,5 @@
+import { takeShelter } from './shelter'
+import { defendRaid } from './defendRaid'
 import { routeToHall } from './arrival'
 import { findTreatment, GAME_HOUR_MS, infectAround, TREATMENT_COST } from './disease'
 import { config } from '+config/config'
@@ -56,6 +58,8 @@ export class HumanActor extends WalkableActor {
     /** Age measured in in-game milliseconds since birth. */
     public ageGameMs = HUMAN_CHILDHOOD_DAYS * 24 * 60 * 2000
     public arriving = false
+    public sheltered = false
+    public raidCooldown = 0
     public sick = false
     private sickMs = 0
     /** ID of the current spouse, if any. */
@@ -121,7 +125,9 @@ export class HumanActor extends WalkableActor {
             return
         }
         if (this.arriving && this.walkIn()) return
+        if (takeShelter(this)) return
         if (this.sick && this.updateSickness()) return
+        if (defendRaid(this)) return
         if (!this.canWork) {
             this.walkAround()
             return

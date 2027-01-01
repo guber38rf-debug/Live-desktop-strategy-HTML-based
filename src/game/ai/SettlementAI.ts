@@ -126,6 +126,8 @@ export class SettlementAI {
     }
 
     private updateSettlement() {
+        // Everybody is hiding: no new orders until the battle is over.
+        if (this.game.battle.active) return
         const guildhall = this.game.actors.find(
             (actor): actor is GuildhallActor =>
                 actor instanceof GuildhallActor &&
@@ -187,6 +189,14 @@ export class SettlementAI {
             this.dropStalledSites(activeSites)
             return
         }
+
+        // Inner fence right after the mage tower, before any further buildings.
+        if (this.fencePause > 0) this.fencePause--
+        else if (
+            this.countBuildings(ActorType.MageTower) >= 1 &&
+            !this.buildPerimeter(guildhall.position, 11, humans)
+        )
+            return
 
         const goals = LEVEL_GOALS[this.currentLevel - 1]!
 
@@ -272,7 +282,7 @@ export class SettlementAI {
         if (this.stalledCycles < 40) return
         for (const site of sites) this.game.removeActor(site)
         this.stalledCycles = 0
-        this.fencePause = 240
+        this.fencePause = 40
     }
 
     private updateTrading(guildhall: GuildhallActor): void {
@@ -811,13 +821,15 @@ export class SettlementAI {
         const [width, height] = this.game.world.getSize()
         const candidates: { position: Position; distance: number }[] = []
         const minRadius =
-            type === ActorType.House
-                ? this.currentLevel >= 4
-                    ? 34
-                    : this.currentLevel >= 2
-                      ? 22
-                      : 8
-                : 8
+            type === ActorType.StoneMine
+                ? 25
+                : type === ActorType.House
+                  ? this.currentLevel >= 4
+                      ? 34
+                      : this.currentLevel >= 2
+                        ? 22
+                        : 8
+                  : 8
         const maxRadius = Math.max(width, height)
         const fishingGrounds =
             type === ActorType.FishingHut

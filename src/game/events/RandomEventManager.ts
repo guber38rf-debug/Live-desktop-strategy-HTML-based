@@ -1,3 +1,5 @@
+import { startRaid, tickRaid } from '+game/magic/raid'
+import { domedHall, isThreatened } from '+game/magic/magicDome'
 import { routeToHall } from '+game/actors/units/human/arrival'
 import { canCatchDisease } from '+game/actors/units/human/disease'
 import { WitchActor } from '+game/actors/units/witch/WitchActor'
@@ -74,6 +76,8 @@ export class RandomEventManager {
         const delta = Math.max(0, this.game.deltaMs)
         this.resolvePendingExecutions()
         state.elapsedGameMs += delta
+        tickRaid(this.game, delta)
+        this.updateDome(delta)
         this.updateNight()
 
         if (state.missingVillager) {
@@ -103,6 +107,7 @@ export class RandomEventManager {
         if (Math.random() < DRAGON_DAILY_CHANCE) spawnDragon(this.game)
         if (Math.random() < MONSTER_DAILY_CHANCE) this.addMonster('vampire')
         if (Math.random() < MONSTER_DAILY_CHANCE) this.addMonster('werewolf')
+        if (Math.random() < 0.02) this.game.battle.start(100)
     }
 
     public triggerForTesting(eventId: RandomEventTestId): void {
@@ -517,7 +522,18 @@ export class RandomEventManager {
         }
     }
 
+    /** Times the attack warning and reports the wizard's dome. */
+    private updateDome(delta: number) {
+        const state = this.game.randomEventState!
+        // A broken dome is restored only once the threat is over.
+        if (!isThreatened(this.game)) state.domeHp = undefined
+        const up = !!domedHall(this.game)
+        if (up === !!state.domeUp) return
+        state.domeUp = up
+        this.notify(up ? 'Волшебник возвёл защитный купол над ратушей.' : 'Защитный купол рассеялся.')
+    }
+
     private attackWarning() {
-        this.notify('Разведчики заметили угрозу нападения. Поселение приведено в боевую готовность.')
+        startRaid(this.game)
     }
 }

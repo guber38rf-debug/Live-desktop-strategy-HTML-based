@@ -23,6 +23,7 @@ export class HeroDefense {
             (actor) =>
                 (actor.type === ActorType.Dragon ||
                     actor.type === ActorType.Skeleton ||
+                    actor.type === ActorType.Bandit ||
                     (actor.type === ActorType.Witch &&
                         this.game.randomEventState?.witchExposed &&
                         actor.id !== captured)) &&

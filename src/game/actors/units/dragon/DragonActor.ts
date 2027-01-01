@@ -4,7 +4,6 @@ import { ConstructionSiteActor } from '+game/actors/buildings/construction/Const
 import { ActorType, type Position } from '+game/types'
 import { config } from '+config'
 
-const ENTRY_DISTANCE = 12
 const BREATH_TICKS = 16
 const MAX_ATTACK_RUNS = 12
 const MAX_IDLE_TICKS = 480
@@ -32,11 +31,17 @@ export class DragonActor extends Actor {
     private breathTicks = 0
     private runs = 0
 
-    /** Puts the dragon in the air a short way from the settlement. */
+    /** Flies in from beyond the map edge, from a random side. */
     public enter() {
+        const [width, height] = this.game.world.getSize()
         const [x, y] = this.position
-        const angle = Math.random() * Math.PI * 2
-        this.flight = [x + Math.cos(angle) * ENTRY_DISTANCE, y + Math.sin(angle) * ENTRY_DISTANCE]
+        const drift = () => (Math.random() - 0.5) * 60
+        const side = Math.floor(Math.random() * 4)
+        this.flight =
+            side === 0 ? [-6, y + drift()]
+            : side === 1 ? [width + 6, y + drift()]
+            : side === 2 ? [x + drift(), -6]
+            : [x + drift(), height + 6]
         this.syncPosition()
     }
 
@@ -98,7 +103,9 @@ export class DragonActor extends Actor {
         const dy = ty - this.flight[1]
         const distance = Math.hypot(dx, dy)
         if (distance <= stopAt + 0.001) return true
-        const step = Math.min(config.dragon.speedTilesPerTick, distance - stopAt)
+        // Fast on the long way in and out, slow and menacing over the settlement.
+        const speed = distance > 12 ? 1.5 : config.dragon.speedTilesPerTick
+        const step = Math.min(speed, distance - stopAt)
         this.flight = [this.flight[0] + (dx / distance) * step, this.flight[1] + (dy / distance) * step]
         this.syncPosition()
         return false

@@ -1,3 +1,5 @@
+import { BattleRenderer } from './battle/BattleRenderer'
+import { MagicDomeRenderer } from './renderer/MagicDomeRenderer'
 import { config } from '+config'
 import { rotationIndexToDeg } from '+helpers/math'
 
@@ -24,7 +26,6 @@ import { RTSCamera } from './core/RTSCamera'
 import { type Game } from './Game'
 import { type HumanPlayer } from './player/HumanPlayer'
 import { BirdRenderer } from './renderer/BirdRenderer'
-import { SnowRenderer } from './renderer/SnowRenderer'
 import { EnvironmentRenderer } from './renderer/EnvironmentRenderer'
 import { GamePostProcessing } from './renderer/GamePostProcessing'
 import { GroundRenderer } from './renderer/GroundRenderer'
@@ -405,8 +406,9 @@ export class Renderer {
         this.addBasicRenderer(this.environment, false)
         this.addBasicRenderer(this.water, false)
         this.addBasicRenderer(new BirdRenderer(this.game))
+        this.addBasicRenderer(new BattleRenderer(this.game, this.rtsCamera.camera))
+        this.addBasicRenderer(new MagicDomeRenderer(this.game))
         this.addBasicRenderer(new InvasionAtmosphereRenderer(this.game))
-        this.addBasicRenderer(new SnowRenderer(this.game))
 
         basicRenderers.forEach((BasicRenderer) => {
             this.addBasicRenderer(new BasicRenderer(this.game))

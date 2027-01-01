@@ -1,3 +1,5 @@
+import { BanditActor } from './units/bandit/BanditActor'
+import { BanditRenderer } from './units/bandit/BanditRenderer'
 import { type Actor, type ActorClass, type ActorJSON } from '+game/core/Actor'
 import { type Game } from '+game/Game'
 import { type Player } from '+game/player/types'
@@ -118,6 +120,7 @@ export const actorRenderers = [
     SkeletonRenderer,
     DragonRenderer,
     WitchRenderer,
+    BanditRenderer,
     TorchRenderer,
     GallowsRenderer,
     WitchPyreRenderer,
@@ -249,6 +252,9 @@ export const actorByType: Record<
     [ActorType.Trader]: { actorClass: TraderActor },
     [ActorType.Deer]: {
         actorClass: DeerActor,
+    },
+    [ActorType.Bandit]: {
+        actorClass: BanditActor,
     },
     [ActorType.Witch]: {
         actorClass: WitchActor,

@@ -43,6 +43,7 @@ import wizardModelUrl from './models/adventurers/Wizard.glb'
 import clericModelUrl from './models/adventurers/Cleric.glb'
 import rangerModelUrl from './models/adventurers/Ranger.glb'
 import humanModelUrl from './models/human.gltf'
+import { dressAsPeasantWoman } from './peasantWoman'
 import { collapseClip, pickupClip } from './pickupAndFallClips'
 import {
     humanMotionTransitionTime,
@@ -223,15 +224,16 @@ export class HumanRenderer extends WalkableActorRenderer<HumanActor> {
 
         const modelUrl = actor.isAdventurer && actor.adventurerClass
             ? adventurerModelUrls[actor.adventurerClass]
-            : actor.gender === 'female'
-                ? new URL('./models/medieval_peasant.glb', import.meta.url).href
-                : humanModelUrl
+            : humanModelUrl
 
         loadRawGLTF(modelUrl).then((gltf) => {
             if (this.getActorGroup(actor) !== group) {
                 this.disposeHumanModel(gltf.scene)
                 return
             }
+
+            const isWoman = !actor.isAdventurer && actor.gender === 'female'
+            if (isWoman) dressAsPeasantWoman(gltf.scene, actor.seed)
 
             const [idleClip, walkClip, chopClip] = actor.isAdventurer
                 ? [
@@ -299,7 +301,7 @@ export class HumanRenderer extends WalkableActorRenderer<HumanActor> {
                 updateScale(gltf.scene, actor.isAdventurer ? 0.6 : 1)
 
                 const shirtModel = gltf.scene.getObjectByName('Cube001_1') as SkinnedMesh
-                if (shirtModel && shirtModel.material) {
+                if (!isWoman && shirtModel && shirtModel.material) {
                     shirtModel.material = new MeshStandardMaterial({
                         color: changeColorLightnessSaturation(
                             generateSimilarColor(0x273021, 20),
@@ -417,6 +419,11 @@ export class HumanRenderer extends WalkableActorRenderer<HumanActor> {
     protected updatePosition(clockInfo: ClockInfo) {
         super.updatePosition(clockInfo)
         this.updateNightForms()
+        for (const [actor, group] of this.actorGroupMap) {
+            if (!actor.sheltered && !group.userData.sheltered) continue
+            group.visible = !actor.sheltered
+            group.userData.sheltered = actor.sheltered
+        }
         const { deltaTime } = clockInfo
         if (deltaTime <= 0) return
 

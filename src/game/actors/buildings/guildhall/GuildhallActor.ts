@@ -25,7 +25,7 @@ export class GuildhallActor extends WoodStorageBuilding {
 
     public goldStock = 80
     public readonly stoneCapacity = 500
-    public stoneStock = 0
+    public stoneStock = 500
 
     public traits: BuildingTrait[] = [
         new ResidenceTrait(this, {

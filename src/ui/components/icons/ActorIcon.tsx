@@ -60,6 +60,7 @@ const icons = {
     [ActorType.Skeleton]: Skull,
     [ActorType.Dragon]: Skull,
     [ActorType.Witch]: Skull,
+    [ActorType.Bandit]: Skull,
     [ActorType.Trader]: UserRound,
 } satisfies Record<ActorType, typeof UserRound | null>
 

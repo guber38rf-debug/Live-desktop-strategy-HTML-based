@@ -70,13 +70,13 @@ export const assignJobs = (
     const jobs: Job[] = [
         {
             type: ProfessionType.Builder,
-            cap: building ? 4 : 1,
+            cap: building ? Math.max(4, Math.ceil(workers.length / 5)) : 1,
             weight: 1,
             hire: (h) => h.setProfession(new BuilderProfession(game, h)),
         },
         {
             type: ProfessionType.Woodcutter,
-            cap: woodFree > 0 ? 8 : 0,
+            cap: woodFree > 0 ? Math.max(8, Math.ceil(workers.length / 4)) : 0,
             weight: 2,
             hire: (h) => {
                 const job = new WoodcutterProfession(game, h)
@@ -107,6 +107,17 @@ export const assignJobs = (
             hire: (h) => staff(towers, h),
         },
     ]
+
+    // Nobody stands idle: hands beyond every limit go to the food crews, which
+    // are never too big, or to the woods while there is no hut yet.
+    const surplus = workers.length - jobs.reduce((total, job) => total + job.cap, 0)
+    if (surplus > 0) {
+        const food = jobs.filter(
+            (job) => job.cap > 0 && [ProfessionType.Hunter, ProfessionType.Fishing].includes(job.type),
+        )
+        const overflow = food.length ? food : jobs.filter((job) => job.type === ProfessionType.Woodcutter)
+        for (const job of overflow) job.cap += Math.ceil(surplus / overflow.length)
+    }
 
     // Let go of those the settlement has no use for, e.g. woodcutters with full stores.
     for (const job of jobs) {
