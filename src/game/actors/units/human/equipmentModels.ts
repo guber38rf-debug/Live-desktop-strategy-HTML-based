@@ -129,3 +129,32 @@ export const carriedLogModel: EquipmentModel = {
     model: log,
     position: [-13, -4, 5],
 }
+
+const bucket = new Group()
+const bucketWood = new MeshStandardMaterial({ color: 0x7a5230, roughness: 0.95 })
+const bucketBand = new MeshStandardMaterial({
+    color: 0x474c52,
+    metalness: 0.55,
+    roughness: 0.55,
+})
+const bucketWater = new MeshStandardMaterial({
+    color: 0x4aa3d8,
+    metalness: 0.15,
+    roughness: 0.25,
+})
+const bucketBody = new Mesh(new CylinderGeometry(10, 7.5, 16, 8), bucketWood)
+bucketBody.position.y = 15
+const bucketRim = new Mesh(new CylinderGeometry(10.7, 10.7, 2.2, 8), bucketBand)
+bucketRim.position.y = 22
+const bucketWaterTop = new Mesh(new CylinderGeometry(8.8, 8.8, 0.8, 8), bucketWater)
+bucketWaterTop.position.y = 19.5
+bucketBody.castShadow = true
+bucketBody.receiveShadow = true
+bucket.add(bucketBody, bucketRim, bucketWaterTop)
+
+export const carriedBucketModel: EquipmentModel = {
+    ...grip,
+    model: bucket,
+    position: [-10, -2, 0],
+    rotation: [Math.PI / 2, 0, 0],
+}

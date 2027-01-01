@@ -17,11 +17,13 @@ import {
     mix,
     positionLocal,
     positionView,
+    smoothstep,
     texture,
     vec3,
 } from 'three/tsl'
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu'
 
+import { roadTextureUv, type RoadTextureInfo } from './roadTexture'
 import dirtUrl from '../textures/terrain/dirt.jpg'
 import grassDryUrl from '../textures/terrain/grass_dry.jpg'
 import grassGreenUrl from '../textures/terrain/grass_green.jpg'
@@ -84,7 +86,10 @@ function macroVariation(position: Node<'vec3'>, scale: number) {
     return mix(float(1), wave, scale)
 }
 
-export function createGroundMaterial(textures?: TerrainTextures) {
+export function createGroundMaterial(
+    textures?: TerrainTextures,
+    road?: RoadTextureInfo,
+) {
     if (!textures) {
         return new MeshStandardNodeMaterial({
             side: DoubleSide,
@@ -124,6 +129,46 @@ export function createGroundMaterial(textures?: TerrainTextures) {
         .add(dirt.mul(weights.z))
         .add(stone.mul(weights.w))
         .add(rock.mul(rockWeight))
+
+    if (road) {
+        const p = positionLocal.xz.div(tileSize)
+        const roadSample = texture(road.texture, roadTextureUv(p, road))
+        const strength = roadSample.r
+            .mul(roadSample.g.mul(0.5).add(1))
+            .saturate()
+        const terrainMask = smoothstep(
+            0.2,
+            0.5,
+            weights.x.add(weights.y).add(weights.z).saturate(),
+        )
+        const traces = smoothstep(0.04, 0.24, strength).mul(terrainMask)
+        const worn = smoothstep(0.2, 0.5, strength).mul(terrainMask)
+        const packed = smoothstep(0.5, 0.8, strength).mul(terrainMask)
+        const developed = smoothstep(0.72, 0.94, strength).mul(terrainMask)
+        const wheelTracks = smoothstep(0.04, 0.3, roadSample.g)
+            .mul(worn)
+            .mul(terrainMask)
+        const footprintSurface = mix(dry, dirt, float(0.22)).mul(0.94)
+        const packedSurface = mix(dirt, stone, float(0.12)).mul(0.86)
+        const trackSurface = dirt.mul(0.68)
+        const roadSurface = mix(
+            mix(
+                mix(
+                    mix(blended, footprintSurface, traces.mul(0.42)),
+                    dirt,
+                    worn,
+                ),
+                packedSurface,
+                packed.mul(0.5).add(developed.mul(0.18)).saturate(),
+            ),
+            trackSurface,
+            wheelTracks.mul(0.4),
+        )
+        material.colorNode = roadSurface
+            .mul(terrainTint(vertexColor))
+            .mul(macroVariation(positionLocal, 1))
+        return material
+    }
 
     material.colorNode = blended
         .mul(terrainTint(vertexColor))

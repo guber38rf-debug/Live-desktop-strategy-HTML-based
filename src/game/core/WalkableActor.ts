@@ -86,6 +86,8 @@ export abstract class WalkableActor extends Actor {
     }
 
     public moveStep(next: PathStep) {
+        const from = this.position
+        const groundMove = !this.surface && !next.surface
         const position: Position = [next.x, next.y]
         const allowed =
             this.surface || next.surface
@@ -94,6 +96,7 @@ export abstract class WalkableActor extends Actor {
         if (!allowed) return false
         this.position = position
         this.surface = next.surface
+        if (groundMove) this.game.roads.trackMove(this.type, from, position)
         return true
     }
 

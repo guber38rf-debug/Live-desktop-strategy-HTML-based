@@ -22,6 +22,11 @@ import { BasicRenderer } from './lib/BasicRenderer'
 import { createWordPlane } from './lib/createWordPlane'
 import { raycastGround } from './lib/raycastGround'
 import {
+    createRoadTexture,
+    syncRoadTexture,
+    type RoadTextureInfo,
+} from './lib/roadTexture'
+import {
     createGroundMaterial,
     createRockMaterial,
     disposeTerrainTextures,
@@ -37,6 +42,8 @@ export class GroundRenderer extends BasicRenderer {
     private groundMesh?: Mesh
     private groundMaterial: MeshStandardNodeMaterial
     private rockMaterial: MeshStandardNodeMaterial
+    private readonly roadTexture: RoadTextureInfo
+    private roadTextureRevision = -1
     private textures?: TerrainTextures
     private readonly unsubscribeTileUpdate: () => void
     private readonly untrackTileChanges: () => void
@@ -67,7 +74,8 @@ export class GroundRenderer extends BasicRenderer {
         )
         this.surfaceWeights = new TerrainSurfaceWeights(game.world)
         this.textures = config.renderer.texture ? loadTerrainTextures() : undefined
-        this.groundMaterial = createGroundMaterial(this.textures)
+        this.roadTexture = createRoadTexture(game.roads)
+        this.groundMaterial = createGroundMaterial(this.textures, this.roadTexture)
         this.rockMaterial = createRockMaterial(this.textures)
 
         this.groundMesh = new Mesh(this.geometry, this.groundMaterial)
@@ -75,7 +83,11 @@ export class GroundRenderer extends BasicRenderer {
         this.groundMesh.receiveShadow = true
         this.group.add(this.groundMesh)
 
-        this.scatter = new TerrainScatter(game.world, config.renderer.tileSize)
+        this.scatter = new TerrainScatter(
+            game.world,
+            config.renderer.tileSize,
+            this.roadTexture,
+        )
         this.group.add(this.scatter.group)
 
         this.rocks = new TerrainRocks(
@@ -143,11 +155,21 @@ export class GroundRenderer extends BasicRenderer {
     }
 
     public override render(_clockInfo: ClockInfo) {
+        this.roadTextureRevision = syncRoadTexture(
+            this.roadTexture,
+            this.game.roads,
+            this.roadTextureRevision,
+        )
         this.scatter.sync()
     }
 
     public init() {
         this.renderTiles()
+        this.roadTextureRevision = syncRoadTexture(
+            this.roadTexture,
+            this.game.roads,
+            this.roadTextureRevision,
+        )
         this.scatter.init()
     }
 
@@ -158,6 +180,7 @@ export class GroundRenderer extends BasicRenderer {
         this.scatter.destroy()
         this.groundMaterial.dispose()
         this.rockMaterial.dispose()
+        this.roadTexture.texture.dispose()
         if (this.textures) disposeTerrainTextures(this.textures)
     }
 

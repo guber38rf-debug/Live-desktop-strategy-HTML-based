@@ -1,5 +1,7 @@
 import { startRaid, tickRaid } from '+game/magic/raid'
 import { domedHall, isThreatened } from '+game/magic/magicDome'
+import { isBuildingActor } from '+game/actors/helpers'
+import { igniteBuilding, isBurning } from '+game/fire/fireSystem'
 import { routeToHall } from '+game/actors/units/human/arrival'
 import { canCatchDisease } from '+game/actors/units/human/disease'
 import { WitchActor } from '+game/actors/units/witch/WitchActor'
@@ -400,12 +402,18 @@ export class RandomEventManager {
                 actor.type !== ActorType.WitchPyre &&
                 actor.type !== ActorType.Human &&
                 actor.type !== ActorType.Hero &&
+                isBuildingActor(actor) &&
                 !actor.isDead(),
         )
-        const building = buildings[Math.floor(Math.random() * buildings.length)]
-        if (building) {
-            building.hit(25)
-            this.notify(`В поселении произошёл пожар. Здание повреждено: ${building.type}.`)
+        const fresh = buildings.filter((building) => !isBurning(this.game, building.id))
+        const pool = fresh.length ? fresh : buildings
+        const building = pool[Math.floor(Math.random() * pool.length)]
+        if (!building) {
+            this.notify('В окрестностях замечен пожар, но поселение не пострадало.')
+        } else if (isBurning(this.game, building.id)) {
+            this.notify('Пожар уже бушует, жители продолжают тушить здание.')
+        } else if (igniteBuilding(this.game, building.id)) {
+            this.notify(`В поселении произошёл пожар: ${building.type}. Жители несут воду.`)
         } else {
             this.notify('В окрестностях замечен пожар, но поселение не пострадало.')
         }

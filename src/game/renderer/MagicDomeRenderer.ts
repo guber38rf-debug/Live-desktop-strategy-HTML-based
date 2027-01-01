@@ -7,7 +7,6 @@ import { type ClockInfo } from '+game/types'
 import {
     AdditiveBlending,
     BufferGeometry,
-    ConeGeometry,
     DoubleSide,
     Group,
     LatheGeometry,
@@ -34,9 +33,6 @@ export class MagicDomeRenderer extends BasicRenderer {
     private readonly dome = new Group()
     private readonly shell: MeshBasicMaterial
     private checkIn = 0
-    private readonly flames = new Group()
-    private readonly flameShape = new ConeGeometry(0.5, 1, 6)
-    private readonly flamePaint = new MeshBasicMaterial({ color: 0xff7a14, transparent: true, opacity: 0.8, blending: AdditiveBlending, depthWrite: false })
 
     constructor(private readonly game: Game) {
         super()
@@ -85,8 +81,6 @@ export class MagicDomeRenderer extends BasicRenderer {
         this.group.add(this.dome)
         this.dome.scale.setScalar(DOME_RADIUS_TILES * config.renderer.tileSize)
         this.dome.visible = false
-        for (let i = 0; i < 40; i++) this.flames.add(new Mesh(this.flameShape, this.flamePaint))
-        this.group.add(this.flames)
     }
 
     public override render({ deltaTime, elapsedTime }: ClockInfo) {
@@ -103,29 +97,9 @@ export class MagicDomeRenderer extends BasicRenderer {
         }
         const hp = this.game.randomEventState?.domeHp ?? DOME_HP
         this.shell.opacity = (0.04 + (0.07 * hp) / DOME_HP) + Math.sin(elapsedTime * 1.5) * 0.02
-        this.burn(elapsedTime)
-    }
-
-    /** Eight flames on each burning building, five buildings at most. */
-    private burn(time: number) {
-        const ts = config.renderer.tileSize
-        const fires = this.game.randomEventState?.burning ?? []
-        this.flames.children.forEach((flame, i) => {
-            const fire = fires[Math.floor(i / 8)]
-            const building = fire && this.game.getActorById(fire.id)
-            flame.visible = !!building
-            if (!building) return
-            const [x, y] = building.position
-            const ground = this.game.world.getTile(building.position).height
-            const beat = 1 + Math.sin(time * 9 + i * 1.7) * 0.35
-            flame.position.set((x + Math.cos(i * 0.8) * 1.6) * ts, (ground + 1.5 + (i % 3)) * ts, (y + Math.sin(i * 0.8) * 1.6) * ts)
-            flame.scale.set(ts, ts * 2.2 * beat, ts)
-        })
     }
 
     public destroy() {
-        this.flameShape.dispose()
-        this.flamePaint.dispose()
         this.group.removeFromParent()
         for (const child of this.dome.children as (Mesh | LineSegments)[]) {
             child.geometry.dispose()

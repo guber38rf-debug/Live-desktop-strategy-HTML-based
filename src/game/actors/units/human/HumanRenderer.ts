@@ -34,7 +34,7 @@ import {
 
 import { bindCarryPose } from './carryPose'
 import { type EquipmentSlot, type ItemId } from './equipment'
-import { carriedLogModel, equipmentModels } from './equipmentModels'
+import { carriedBucketModel, carriedLogModel, equipmentModels } from './equipmentModels'
 import { type AdventurerClass, type HumanActor } from './HumanActor'
 import { createNightForm } from './nightForms'
 import fighterModelUrl from './models/adventurers/Warrior.glb'
@@ -50,7 +50,7 @@ import {
     prepareHumanAnimations,
 } from './prepareHumanAnimations'
 
-type EquipmentVisual = ItemId | 'carriedLog' | null
+type EquipmentVisual = ItemId | 'carriedLog' | 'carriedBucket' | null
 
 const motionTransitionTime = humanMotionTransitionTime
 
@@ -563,6 +563,7 @@ export class HumanRenderer extends WalkableActorRenderer<HumanActor> {
                 ? 'carriedLog'
                 : null
         if (animation.pickup.isRunning()) return null
+        if (actor.firefighting?.carriedWater) return 'carriedBucket'
         if (equipped === 'spear' && animation.throw.isRunning()) return null
         if (animation.attack.isRunning() || animation.swordAttack?.isRunning())
             return equipped
@@ -600,7 +601,11 @@ export class HumanRenderer extends WalkableActorRenderer<HumanActor> {
             previous?.model?.removeFromParent()
 
             const visual =
-                id === 'carriedLog' ? carriedLogModel : id && equipmentModels[id]
+                id === 'carriedLog'
+                    ? carriedLogModel
+                    : id === 'carriedBucket'
+                      ? carriedBucketModel
+                      : id && equipmentModels[id]
             const bone =
                 visual &&
                 skeletonRoot.getObjectByName(

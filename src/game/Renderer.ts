@@ -27,6 +27,7 @@ import { type Game } from './Game'
 import { type HumanPlayer } from './player/HumanPlayer'
 import { BirdRenderer } from './renderer/BirdRenderer'
 import { EnvironmentRenderer } from './renderer/EnvironmentRenderer'
+import { FireRenderer } from './renderer/FireRenderer'
 import { GamePostProcessing } from './renderer/GamePostProcessing'
 import { GroundRenderer } from './renderer/GroundRenderer'
 import { InvasionAtmosphereRenderer } from './renderer/InvasionAtmosphereRenderer'
@@ -408,6 +409,7 @@ export class Renderer {
         this.addBasicRenderer(new BirdRenderer(this.game))
         this.addBasicRenderer(new BattleRenderer(this.game, this.rtsCamera.camera))
         this.addBasicRenderer(new MagicDomeRenderer(this.game))
+        this.addBasicRenderer(new FireRenderer(this.game))
         this.addBasicRenderer(new InvasionAtmosphereRenderer(this.game))
 
         basicRenderers.forEach((BasicRenderer) => {

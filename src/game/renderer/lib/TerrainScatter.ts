@@ -19,12 +19,17 @@ import {
     attribute,
     cameraPosition,
     float,
+    mix,
     modelWorldMatrix,
     positionLocal,
     smoothstep,
+    texture,
+    vec3,
     vec4,
 } from 'three/tsl'
 import { MeshLambertNodeMaterial } from 'three/webgpu'
+
+import { roadTextureUv, type RoadTextureInfo } from './roadTexture'
 
 const CHUNK_TILES = 64
 const MAX_GRASS_INSTANCES = 16000
@@ -120,6 +125,7 @@ export class TerrainScatter {
     constructor(
         private readonly world: World,
         tileSize: number,
+        road?: RoadTextureInfo,
     ) {
         const [width, height] = world.getSize()
         this.width = width
@@ -143,7 +149,26 @@ export class TerrainScatter {
         const distance = baseWorld.distance(cameraPosition)
         const cutoff = cameraPosition.y.mul(2).max(3.5)
         const fade = float(1).sub(smoothstep(cutoff.mul(0.65), cutoff, distance))
-        this.material.positionNode = base.add(bladePosition.mul(fade))
+        if (road) {
+            const roadUv = roadTextureUv(
+                baseWorld.xz.div(this.tileSize),
+                road,
+            )
+            const roadSample = texture(road.texture, roadUv)
+            const wear = roadSample.r
+                .mul(roadSample.g.mul(0.5).add(1))
+                .saturate()
+            const flatten = smoothstep(0.02, 0.18, wear)
+            const collapse = float(1).sub(smoothstep(0.16, 0.34, wear))
+            const heightScale = mix(float(1), float(0.32), flatten).mul(collapse)
+            const widthScale = mix(float(1), float(1.08), flatten)
+            const roadScale = vec3(widthScale, heightScale, widthScale)
+            this.material.positionNode = base.add(
+                bladePosition.mul(roadScale).mul(fade),
+            )
+        } else {
+            this.material.positionNode = base.add(bladePosition.mul(fade))
+        }
 
         this.grassBase = new InstancedBufferAttribute(
             new Float32Array(MAX_GRASS_INSTANCES * 3),

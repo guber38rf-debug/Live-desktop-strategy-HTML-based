@@ -1,13 +1,12 @@
 import { BanditActor } from '+game/actors/units/bandit/BanditActor'
 import { routeToHall } from '+game/actors/units/human/arrival'
+import { igniteBuilding } from '+game/fire/fireSystem'
 import type { Game } from '+game/Game'
 import { PlayerType } from '+game/player/types'
 import { ActorType, type Position } from '+game/types'
 
 /** One game hour between the warning and the attack. */
 export const RAID_WARNING_MS = 120_000
-const BURN_MS = 40_000
-const BURN_DAMAGE_PER_SECOND = 4
 
 export const bandits = (game: Game) =>
     game.actors.filter((actor) => actor.type === ActorType.Bandit && !actor.isDead())
@@ -26,10 +25,7 @@ export const startRaid = (game: Game) => {
 }
 
 export const ignite = (game: Game, buildingId: string) => {
-    const state = game.randomEventState
-    if (!state) return
-    const others = (state.burning ?? []).filter((fire) => fire.id !== buildingId)
-    state.burning = [...others, { id: buildingId, ms: BURN_MS, tick: 0 }]
+    igniteBuilding(game, buildingId)
 }
 
 const spawnBandits = (game: Game) => {
@@ -55,7 +51,7 @@ const spawnBandits = (game: Game) => {
     return spawned
 }
 
-/** Counts down the warning, brings the raiders and keeps fires burning. */
+/** Counts down the warning and brings the raiders. */
 export const tickRaid = (game: Game, delta: number) => {
     const state = game.randomEventState!
     const raid = state.raid
@@ -69,14 +65,4 @@ export const tickRaid = (game: Game, delta: number) => {
         state.raid = undefined
         game.emitter.emit('randomEvent', 'Разбойники разбиты. Поселение отстояли.')
     }
-
-    state.burning = state.burning?.filter((fire) => {
-        const building = game.getActorById(fire.id)
-        if (!building || building.isDead()) return false
-        fire.ms -= delta
-        fire.tick += delta
-        // Fire is already inside: the dome cannot put it out.
-        for (; fire.tick >= 1000; fire.tick -= 1000) building.hit(BURN_DAMAGE_PER_SECOND)
-        return fire.ms > 0 && !building.isDead()
-    })
 }

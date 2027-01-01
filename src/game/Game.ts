@@ -36,7 +36,14 @@ import {
     meatFromCorpse,
 } from './core/Corpse'
 import { HeroDefense } from './combat/HeroDefense'
+import {
+    type FireEntry,
+    handleActorRemovedFromFire,
+    restoreFireState,
+    tickFireSystem,
+} from './fire/fireSystem'
 import { Pathfinding } from './core/Pathfinding'
+import { RoadSystem, type RoadSystemJSON } from './roads/RoadSystem'
 import {
     type GameOverEvent,
     type InvasionState,
@@ -88,6 +95,7 @@ const occupiesBuildingSpace = (TileClass: TileClass) =>
 
 export class Game {
     public pf: Pathfinding
+    public readonly roads: RoadSystem
     public actors: Actor[] = []
     public readonly corpses = new Map<string, Corpse>()
     public readonly projectiles = new Projectiles()
@@ -95,7 +103,7 @@ export class Game {
     loop: any
     public settlementLevel = 1
     public questState?: QuestState
-    public randomEventState?: { raid?: { warningMs: number }; domeHp?: number; burning?: { id: string; ms: number; tick: number }[]; attackWarningMs?: number; domeUp?: boolean; elapsedGameMs: number; nextEventGameMs: number; missingVillager?: { name: string; remainingGameMs: number; searchPartyIds: string[] }; capturedThiefId?: string; capturedWitchId?: string; witchExposed?: boolean; witchNight?: number; monsters?: { id: string; kind: 'vampire' | 'werewolf'; night: number }[] }
+    public randomEventState?: { raid?: { warningMs: number }; domeHp?: number; burning?: FireEntry[]; attackWarningMs?: number; domeUp?: boolean; elapsedGameMs: number; nextEventGameMs: number; missingVillager?: { name: string; remainingGameMs: number; searchPartyIds: string[] }; capturedThiefId?: string; capturedWitchId?: string; witchExposed?: boolean; witchNight?: number; monsters?: { id: string; kind: 'vampire' | 'werewolf'; night: number }[] }
     public invasionState?: InvasionState
     public readonly invasion = new SkeletonInvasion(this)
     public readonly battle = new Battle(this)
@@ -159,6 +167,7 @@ export class Game {
         public players: Player[],
     ) {
         this.pf = new Pathfinding(world)
+        this.roads = new RoadSystem(world)
         const nature = players.find((player) => player.type === PlayerType.Nature)
         if (nature) this.wildlife = new WildlifePopulation(this, nature)
     }
@@ -252,6 +261,7 @@ export class Game {
         this.pf.tick()
         this.wildlife?.tick(deltaMs)
         this.world.tickFishing(deltaMs)
+        tickFireSystem(this, elapsedMs)
         // Reuse snapshots while preserving iteration if actors are added,
         // removed, or replaced during a tick. Nested ticks get their own buffer.
         const snapshotDepth = this.actorTickDepth++
@@ -270,6 +280,7 @@ export class Game {
             snapshot.length = 0
             this.actorTickDepth--
         }
+        this.roads.tick(elapsedMs)
         this.heroDefense.tick()
         this.invasion.tick()
         this.battle.tick(this.deltaMs)
@@ -732,6 +743,7 @@ private processAging(deltaMs: number): void {
         const index = this.actors.indexOf(actor)
         if (index === -1) return
 
+        handleActorRemovedFromFire(this, actor)
         if (isBuildingActor(actor)) actor.releaseWorkers?.()
         if (isWalkableActor(actor)) actor.cancelPath()
         if (actor instanceof RockActor) {
@@ -1365,6 +1377,7 @@ private processAging(deltaMs: number): void {
     public toJSON(): GameJSON {
         return {
             world: this.world.toJSON(),
+            roads: this.roads.toJSON(),
             timeOfDay: this.clockMinutes,
             settlementLevel: this.settlementLevel,
             questState: this.questState
@@ -1392,7 +1405,7 @@ private processAging(deltaMs: number): void {
                   }
                 : undefined,
             moraleDayElapsedMs: this.moraleDayElapsedMs,
-            randomEventState: this.randomEventState ? { ...this.randomEventState, missingVillager: this.randomEventState.missingVillager ? { ...this.randomEventState.missingVillager, searchPartyIds: [...this.randomEventState.missingVillager.searchPartyIds] } : undefined } : undefined,
+            randomEventState: this.randomEventState ? { ...this.randomEventState, burning: this.randomEventState.burning?.map((fire) => ({ ...fire })), missingVillager: this.randomEventState.missingVillager ? { ...this.randomEventState.missingVillager, searchPartyIds: [...this.randomEventState.missingVillager.searchPartyIds] } : undefined } : undefined,
             invasionState: this.invasionState ? { ...this.invasionState } : undefined,
             wildlife: this.wildlife?.toJSON(),
             constructionTerrainDeferred: true,
@@ -1464,6 +1477,8 @@ private processAging(deltaMs: number): void {
         if (!json.buildingTerrainOwners) game.assignLegacyBuildingTerrainOwners()
         game.actors.forEach((actor) => game.registerBuildingSurfaces(actor))
         game.resolveUnsupportedUnits()
+        restoreFireState(game)
+        game.roads.fromJSON(json.roads)
         for (const { actor: saved, ...corpse } of json.corpses ?? []) {
             const player = players.find(({ id }) => id === saved.playerId)
             if (
@@ -1527,11 +1542,12 @@ private processAging(deltaMs: number): void {
 
 export interface GameJSON {
     world: WordJSON
+    roads?: RoadSystemJSON
     corpses?: CorpseJSON[]
     timeOfDay?: number
     settlementLevel?: number
     moraleDayElapsedMs?: number
-    randomEventState?: { elapsedGameMs: number; nextEventGameMs: number; missingVillager?: { name: string; remainingGameMs: number; searchPartyIds: string[] }; capturedThiefId?: string; capturedWitchId?: string }
+    randomEventState?: Game['randomEventState']
     invasionState?: InvasionState
     wildlife?: WildlifeJSON
     constructionTerrainDeferred?: true

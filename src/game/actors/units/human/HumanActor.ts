@@ -6,6 +6,10 @@ import { config } from '+config/config'
 import { PICKUP_TICKS } from '+game/const'
 import { type Actor } from '+game/core/Actor'
 import { BuildingActor } from '+game/core/BuildingActor'
+import {
+    type FirefightingState,
+    updateFirefighting,
+} from '+game/fire/fireSystem'
 import { WalkableActor, type WalkableActorJSON } from '+game/core/WalkableActor'
 import { professionByType } from '+game/professions'
 import { type Profession, type ProfessionJSON } from '+game/professions/Profession'
@@ -93,6 +97,7 @@ export class HumanActor extends WalkableActor {
     public profession?: Profession
     public target?: Actor
     public home?: BuildingActor
+    public firefighting?: FirefightingState
     /** Personal morale in percent, from 0 to 100. */
     public morale = 100
     /** True while this resident has missed a meal and is on the starvation clock. */
@@ -125,6 +130,7 @@ export class HumanActor extends WalkableActor {
             return
         }
         if (this.arriving && this.walkIn()) return
+        if (this.firefighting && updateFirefighting(this)) return
         if (takeShelter(this)) return
         if (this.sick && this.updateSickness()) return
         if (defendRaid(this)) return
@@ -224,6 +230,7 @@ export class HumanActor extends WalkableActor {
         }
         this.cancelTavernVisit()
         this.cancelRecruitment()
+        this.firefighting = undefined
         
         const spouse = this.spouseId ? this.game.getActorById(this.spouseId) : undefined
         if (spouse instanceof HumanActor && spouse.spouseId === this.id) {
@@ -237,6 +244,7 @@ export class HumanActor extends WalkableActor {
         if (!this.canWork) return false
         if (!building.canAssignWorker(this) || !building.recruitment) return false
         if (this.recruitmentOrder?.buildingId === building.id) return true
+        this.stopFirefighting()
         this.cancelTavernVisit()
         this.profession?.onMoveOrder?.()
         this.cancelResourceAction()
@@ -320,6 +328,36 @@ export class HumanActor extends WalkableActor {
 
     public setHome(home: BuildingActor) {
         this.home = home
+    }
+
+    public get isFirefighting() {
+        return !!this.firefighting
+    }
+
+    /** Drops whatever work the resident was doing and joins the bucket line. */
+    public beginFirefighting(fireId: string) {
+        if (this.firefighting?.fireId === fireId) return
+        this.cancelTavernVisit()
+        this.cancelRecruitment()
+        this.profession?.onMoveOrder?.()
+        this.cancelPath()
+        this.cancelResourceAction()
+        this.lastAction = undefined
+        this.target = undefined
+        this.sheltered = false
+        this.firefighting = {
+            fireId,
+            phase: 'toWater',
+            carriedWater: false,
+        }
+    }
+
+    public stopFirefighting() {
+        if (!this.firefighting) return
+        this.firefighting = undefined
+        this.cancelPath()
+        this.cancelResourceAction()
+        if (this.lastAction?.kind === 'throw') this.lastAction = undefined
     }
 
     public clearProfession() {
@@ -431,6 +469,7 @@ export class HumanActor extends WalkableActor {
     }
 
     public orderMoveTo(position: Position | PathStep) {
+        this.stopFirefighting()
         this.cancelTavernVisit()
         this.cancelRecruitment()
         this.cancelResourceAction()
@@ -497,6 +536,7 @@ export class HumanActor extends WalkableActor {
         ...json
     }: HumanActorJSON) {
         super.fromJSON(json)
+        this.firefighting = undefined
         this.pendingChildBirth = pendingChildBirth ?? false
         this.arriving = !!arriving
         this.sick = !!sick

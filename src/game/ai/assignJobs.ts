@@ -120,14 +120,21 @@ export const assignJobs = (
     }
 
     // Let go of those the settlement has no use for, e.g. woodcutters with full stores.
+    // Keep firefighters in their old jobs until the fire is out.
     for (const job of jobs) {
-        const staffed = workers.filter((human) => human.profession?.type === job.type)
+        const staffed = workers.filter(
+            (human) => !human.isFirefighting && human.profession?.type === job.type,
+        )
         for (const human of staffed.slice(job.cap)) human.quitJob()
     }
 
     const behind = (job: Job) => count(job.type) / job.weight
     const free = workers.filter(
-        (human) => !human.profession && !human.arriving && !human.hasRecruitmentOrder,
+        (human) =>
+            !human.isFirefighting &&
+            !human.profession &&
+            !human.arriving &&
+            !human.hasRecruitmentOrder,
     )
     for (const human of free) {
         const open = jobs.filter((job) => count(job.type) < job.cap)
@@ -139,7 +146,12 @@ export const assignJobs = (
     for (const job of jobs) {
         if (job.cap < 1 || count(job.type) > 0) continue
         const crowded = jobs.filter((other) => count(other.type) > 1).sort((a, b) => behind(b) - behind(a))[0]
-        const human = workers.find((worker) => crowded && worker.profession?.type === crowded.type)
+        const human = workers.find(
+            (worker) =>
+                !worker.isFirefighting &&
+                crowded &&
+                worker.profession?.type === crowded.type,
+        )
         if (!human) continue
         human.quitJob()
         job.hire(human)
