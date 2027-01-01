@@ -1,4 +1,4 @@
-import { HumanActor } from '+game/actors/units/human/HumanActor'
+import type { HumanActor } from '+game/actors/units/human/HumanActor'
 import { FloraSpawner } from '+game/actors/flora/FloraSpawner'
 import { FishingHutActor } from '+game/actors/buildings/fishingHut/FishingHutActor'
 import { hasWoodStorage, isGuildhallActor, isHunterHutActor, isHumanActor } from '+game/actors/helpers'
