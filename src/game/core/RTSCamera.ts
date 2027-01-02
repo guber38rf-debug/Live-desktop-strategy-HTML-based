@@ -30,6 +30,8 @@ export class RTSCamera implements Renderable {
 
     private showcaseOrbit?: { radius: number; height: number }
     private fixedOverview = false
+    private maxHeight: number = config.camera.maxHeight
+    private overview?: { position: Vector3; rotation: Quaternion }
     private followTarget?: () => Vector3 | undefined
     private followOrbit = new Spherical(
         7 * config.renderer.tileSize,
@@ -150,6 +152,10 @@ export class RTSCamera implements Renderable {
             return
         }
 
+        this.attach()
+    }
+
+    private attach() {
         if (config.core.orbitalControls) this.orbitalControls()
         window.document.addEventListener('keydown', this.handleKeyDown)
         window.document.addEventListener('keyup', this.handleKeyUp)
@@ -167,6 +173,31 @@ export class RTSCamera implements Renderable {
         this.domElement.addEventListener('touchcancel', this.handleTouch, {
             passive: false,
         })
+    }
+
+    /** Lets the player fly around; `x` and `z` are where to look first. */
+    public setFree(free: boolean, x: number, z: number) {
+        if (free === !this.fixedOverview) return
+        this.stopFollowing()
+        if (free) {
+            this.overview = { position: this.camera.position.clone(), rotation: this.camera.quaternion.clone() }
+            this.fixedOverview = false
+            // High enough to take in a whole battle.
+            this.maxHeight = 11
+            this.camera.position.set(x, 6, z + 5)
+            this.camera.rotation.set(-0.87, 0, 0, 'YXZ')
+            this.attach()
+        } else {
+            this.destroy()
+            this.controls = undefined
+            this.keyPressed = {}
+            this.fixedOverview = true
+            this.maxHeight = config.camera.maxHeight
+            if (this.overview) {
+                this.camera.position.copy(this.overview.position)
+                this.camera.quaternion.copy(this.overview.rotation)
+            }
+        }
     }
 
     public destroy() {
@@ -290,7 +321,7 @@ export class RTSCamera implements Renderable {
         // Clamp the Y position to stay within limits while preserving rotation
         this.camera.position.y = Math.max(
             config.camera.minHeight,
-            Math.min(config.camera.maxHeight, this.camera.position.y),
+            Math.min(this.maxHeight, this.camera.position.y),
         )
     }
 
@@ -301,7 +332,7 @@ export class RTSCamera implements Renderable {
         // Clamp the Y position to stay within limits while preserving rotation
         this.camera.position.y = Math.max(
             config.camera.minHeight,
-            Math.min(config.camera.maxHeight, this.camera.position.y),
+            Math.min(this.maxHeight, this.camera.position.y),
         )
     }
 
@@ -454,7 +485,7 @@ export class RTSCamera implements Renderable {
         const nextHeight = MathUtils.clamp(
             currentHeight + direction.y * distance,
             config.camera.minHeight,
-            config.camera.maxHeight,
+            this.maxHeight,
         )
         this.camera.position.addScaledVector(
             direction,

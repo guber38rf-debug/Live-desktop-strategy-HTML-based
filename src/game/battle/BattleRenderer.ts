@@ -16,10 +16,12 @@ import {
 } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
-import { ARCHER, CAVALRY, COMMANDER, MAX_PER_ARMY } from './BattleSimulation'
+import { ARCHER, CANNON, CAVALRY, COMMANDER, MAX_PER_ARMY } from './BattleSimulation'
 
 const TEAM = [0xb5302a, 0x2a55b5]
 const NEAR_DISTANCE = 9
+const KINDS = 5
+const SPARKS = 12
 
 /** A box painted by vertex colour: [width, height, depth, x, y, z, colour]. */
 const part = ([w, h, d, x, y, z, colour]: number[]) => {
@@ -33,6 +35,18 @@ const part = ([w, h, d, x, y, z, colour]: number[]) => {
 
 const soldier = (kind: number, team: number) => {
     const skin = 0xc99a78, steel = 0xaab0b8, wood = 0x5a3b22, dark = 0x33291f
+    if (kind === CANNON) {
+        // A gun on wheels with a gunner on either side.
+        const gun = [[0.34, 0.34, 1.5, 0, 0.7, 0.2, 0x25272b], [0.6, 0.25, 0.8, 0, 0.45, -0.1, wood]]
+        for (const side of [-1, 1]) {
+            gun.push(
+                [0.12, 0.7, 0.7, side * 0.42, 0.35, 0, dark],
+                [0.4, 0.6, 0.28, side * 0.95, 0.8, -0.4, team], [0.24, 0.24, 0.24, side * 0.95, 1.24, -0.4, skin],
+                [0.3, 0.5, 0.2, side * 0.95, 0.25, -0.4, dark],
+            )
+        }
+        return mergeGeometries(gun.map(part))!
+    }
     const up = kind === CAVALRY ? 0.6 : 0
     const parts = [
         [0.45, 0.6, 0.3, 0, 0.8 + up, 0, team],
@@ -74,15 +88,19 @@ export class BattleRenderer extends BasicRenderer {
             this.meshes.push(mesh)
             this.group.add(mesh)
         }
+        const capacity = this.game.battle.sim.count / 2
         for (const far of [false, true]) {
             TEAM.forEach((team) => {
-                for (let kind = 0; kind < 4; kind++) {
+                for (let kind = 0; kind < KINDS; kind++) {
                     const tall = kind === CAVALRY ? 1.6 : 1.3
-                    add(far ? part([0.45, tall, kind === CAVALRY ? 1.2 : 0.35, 0, tall / 2, 0, team]) : soldier(kind, team), MAX_PER_ARMY)
+                    add(far ? part([0.45, tall, kind === CAVALRY ? 1.2 : 0.35, 0, tall / 2, 0, team]) : soldier(kind, team), capacity)
                 }
             })
         }
-        add(part([0.06, 0.06, 0.7, 0, 0, 0, 0x2b2118]), 256)
+        add(part([0.06, 0.06, 0.7, 0, 0, 0, 0x2b2118]), 512)
+        add(part([0.5, 0.5, 0.5, 0, 0, 0, 0x17181b]), 256) // cannonballs
+        add(part([0.45, 0.45, 0.45, 0, 0, 0, 0xffa321]), 32 * SPARKS) // fire
+        add(part([0.35, 0.35, 0.35, 0, 0, 0, 0x6b5236]), 32 * SPARKS) // flying earth
         const { sim } = this.game.battle
         for (let i = 0; i < sim.count; i++) this.shown.set([sim.x[i]!, sim.y[i]!], i * 2)
     }
@@ -97,8 +115,12 @@ export class BattleRenderer extends BasicRenderer {
         this.material?.dispose()
     }
 
+    private readonly tile: [number, number] = [0, 0]
+
     private height(x: number, y: number) {
-        return this.game.world.hasTile([Math.round(x), Math.round(y)])?.height ?? 0
+        this.tile[0] = Math.round(x)
+        this.tile[1] = Math.round(y)
+        return this.game.world.hasTile(this.tile)?.height ?? 0
     }
 
     public override render({ deltaTime, elapsedTime }: ClockInfo) {
@@ -115,6 +137,7 @@ export class BattleRenderer extends BasicRenderer {
         this.camera.getWorldPosition(this.eye)
         this.group.worldToLocal(this.eye)
         d.rotation.set(0, 0, 0)
+        const matrices = this.meshes.map((mesh) => mesh.instanceMatrix.array)
         for (let i = 0; i < sim.count; i++) {
             if (sim.hp[i]! <= 0) continue
             const x = this.shown[i * 2]!, y = this.shown[i * 2 + 1]!
@@ -123,13 +146,19 @@ export class BattleRenderer extends BasicRenderer {
             this.shown[i * 2] = x + dx * blend
             this.shown[i * 2 + 1] = y + dy * blend
             const bob = moving ? Math.abs(Math.sin(elapsedTime * 9 + i)) * 0.2 : 0
-            d.position.set(x * ts, (this.height(x, y) + bob) * ts, y * ts)
-            const far = d.position.distanceTo(this.eye) > NEAR_DISTANCE
-            d.rotation.y = sim.heading[i]!
-            d.scale.setScalar(ts * 1.2)
-            d.updateMatrix()
-            const slot = (far ? 8 : 0) + sim.army[i]! * 4 + sim.kind[i]!
-            this.meshes[slot]!.setMatrixAt(counts[slot]!++, d.matrix)
+            const px = x * ts, py = (this.height(x, y) + bob) * ts, pz = y * ts
+            // The bigger the battle, the sooner soldiers turn into cheap figures.
+            const near = sim.count > 8000 ? 3 : sim.count > 4000 ? 4 : sim.count > 1500 ? 6 : NEAR_DISTANCE
+            const far = (px - this.eye.x) ** 2 + (py - this.eye.y) ** 2 + (pz - this.eye.z) ** 2 > near * near
+            const slot = (far ? KINDS * 2 : 0) + sim.army[i]! * KINDS + sim.kind[i]!
+            // Writing the matrix by hand is much cheaper than Object3D for thousands.
+            const turn = sim.heading[i]!, size = ts * 1.2
+            const c = Math.cos(turn) * size, s = Math.sin(turn) * size
+            const m = matrices[slot]!, o = counts[slot]!++ * 16
+            m[o] = c; m[o + 1] = 0; m[o + 2] = -s; m[o + 3] = 0
+            m[o + 4] = 0; m[o + 5] = size; m[o + 6] = 0; m[o + 7] = 0
+            m[o + 8] = s; m[o + 9] = 0; m[o + 10] = c; m[o + 11] = 0
+            m[o + 12] = px; m[o + 13] = py; m[o + 14] = pz; m[o + 15] = 1
         }
         for (const arrow of sim.arrows) {
             if (arrow.t >= 1) continue
@@ -138,7 +167,27 @@ export class BattleRenderer extends BasicRenderer {
             d.rotation.set(0, Math.atan2(arrow.tx - arrow.x, arrow.ty - arrow.y), 0)
             d.scale.setScalar(ts)
             d.updateMatrix()
-            this.meshes[16]!.setMatrixAt(counts[16]!++, d.matrix)
+            this.meshes[KINDS * 4]!.setMatrixAt(counts[KINDS * 4]!++, d.matrix)
+        }
+        const put = (mesh: number, x: number, y: number, up: number, scale: number) => {
+            d.position.set(x * ts, (this.height(x, y) + up) * ts, y * ts)
+            d.rotation.set(up, x, 0)
+            d.scale.setScalar(ts * scale)
+            d.updateMatrix()
+            this.meshes[mesh]!.setMatrixAt(counts[mesh]!++, d.matrix)
+        }
+        for (const ball of sim.balls) {
+            if (ball.t >= 1) continue
+            const x = ball.x + (ball.tx - ball.x) * ball.t, y = ball.y + (ball.ty - ball.y) * ball.t
+            put(KINDS * 4 + 1, x, y, 1 + Math.sin(ball.t * Math.PI) * 3, 1.4)
+        }
+        for (const blast of sim.blasts) {
+            if (blast.t >= 1) continue
+            for (let i = 0; i < SPARKS; i++) {
+                const angle = i * 2.4, reach = (1 + (i % 4)) * blast.t
+                const arc = Math.sin(blast.t * Math.PI) * (2 + (i % 3) * 2)
+                put(KINDS * 4 + 2 + (i % 2), blast.x + Math.cos(angle) * reach, blast.y + Math.sin(angle) * reach, 0.5 + arc, (1 - blast.t) * 2.5)
+            }
         }
         this.meshes.forEach((mesh, i) => {
             mesh.count = counts[i]!

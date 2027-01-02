@@ -25,10 +25,12 @@ type Props = {
     onTriggerEvent: (eventId: RandomEventTestId) => void
     onTriggerBirds: () => void
     onNewGame: () => void
+    onFreeCamera: (free: boolean) => void
 }
 
-export const EventPanel = ({ game, onTriggerEvent, onTriggerBirds, onNewGame }: Props) => {
+export const EventPanel = ({ game, onTriggerEvent, onTriggerBirds, onNewGame, onFreeCamera }: Props) => {
     const [open, setOpen] = useState(false)
+    const [freeCamera, setFreeCamera] = useState(false)
     const [, setVersion] = useState(0)
 
     // Polling keeps button states and the countdown current, also while paused.
@@ -60,6 +62,22 @@ export const EventPanel = ({ game, onTriggerEvent, onTriggerBirds, onNewGame }: 
                 </div>
             )}
             <div className="pointer-events-auto fixed bottom-3 left-3 z-20 flex w-[min(300px,calc(100vw-24px))] flex-col-reverse gap-2 text-xs">
+                <button
+                    type="button"
+                    className={`${buttonClass} self-start`}
+                    aria-pressed={freeCamera}
+                    onClick={() => {
+                        onFreeCamera(!freeCamera)
+                        setFreeCamera(!freeCamera)
+                    }}
+                >
+                    {freeCamera ? 'Вернуть общий обзор' : 'Свободная камера'}
+                </button>
+                {freeCamera && (
+                    <span className="rounded bg-black/70 px-2 py-1 text-white">
+                        WASD двигать, колесо приближать, Q/E поворот, Z/X наклон
+                    </span>
+                )}
                 <button type="button" className={`${buttonClass} self-start`} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
                     {open ? '▾ Скрыть события' : '▴ События'}
                 </button>
@@ -76,7 +94,7 @@ export const EventPanel = ({ game, onTriggerEvent, onTriggerBirds, onNewGame }: 
                     <strong className="rounded bg-cyan-900/80 px-2 py-1 text-white">Купол: {Math.ceil(game.randomEventState.domeHp)} / 500</strong>
                 )}
                 {game.battle.active && (
-                    <strong className="rounded bg-red-900/80 px-2 py-1 text-white">Армии: красные {game.battle.sim.alive[0]}, синие {game.battle.sim.alive[1]}</strong>
+                    <strong className="rounded bg-red-900/80 px-2 py-1 text-white">Красные {game.battle.sim.alive[0]}: {game.battle.describe(0)}<br />Синие {game.battle.sim.alive[1]}: {game.battle.describe(1)}</strong>
                 )}
                 {skeletons > 0 && <strong className="rounded bg-red-900/80 px-2 py-1 text-white">Скелетов осталось: {skeletons}</strong>}
                 {open && (
@@ -86,7 +104,7 @@ export const EventPanel = ({ game, onTriggerEvent, onTriggerBirds, onNewGame }: 
                                 {label}
                             </button>
                         ))}
-                        {[100, 200, 300, 500].map((size) => (
+                        {[100, 200, 300, 500, 1000, 2000, 5000, 10000].map((size) => (
                             <button key={size} type="button" className={buttonClass} disabled={game.battle.active} onClick={() => game.battle.start(size)}>
                                 Битва {size}+{size}
                             </button>

@@ -261,6 +261,9 @@ function App() {
                         if (renderer?.game === game) renderer.triggerBirdFlockForTesting()
                     }}
                     onNewGame={newGame}
+                    onFreeCamera={(free) => {
+                        if (renderer?.game === game) renderer.setFreeCamera(free)
+                    }}
                 />
             )}
             {!isShowcase && !gameMenuOpen && (

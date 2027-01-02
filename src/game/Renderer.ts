@@ -330,6 +330,15 @@ export class Renderer {
         this.lastFrameTime = undefined
     }
 
+    /** Unlocks the camera above the guildhall, or returns to the fixed overview. */
+    public setFreeCamera(free: boolean) {
+        const hall = this.game.actors.find((actor) => actor.type === 'Guildhall')
+        const [width, depth] = this.game.world.getSize()
+        const [x, y] = hall?.position ?? [width / 2, depth / 2]
+        const ts = config.renderer.tileSize
+        this.rtsCamera.setFree(free, (x - width / 2) * ts, (y - depth / 2) * ts)
+    }
+
     public followActor(actor: Actor) {
         const position = new Vector3()
         this.rtsCamera.follow(() => {

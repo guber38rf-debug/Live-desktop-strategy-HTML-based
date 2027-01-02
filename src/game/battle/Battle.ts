@@ -5,11 +5,15 @@ import { PlayerType } from '+game/player/types'
 import { ActorType } from '+game/types'
 
 import { BattleSimulation, type Hazards, type Victim } from './BattleSimulation'
+import { FORMATION_NAMES, ORDER_NAMES } from './tactics'
 
 /** Connects the simulation to the settlement. Battles are not saved. */
 export class Battle {
     public readonly sim = new BattleSimulation()
     private wasWithdrawing = false
+    private sinceSurvey = 0
+    /** 0 unknown, 1 open, 2 blocked; forgotten every few seconds. */
+    private ground = new Uint8Array(0)
 
     constructor(private readonly game: Game) {}
 
@@ -22,7 +26,15 @@ export class Battle {
         if (this.active || !hall) return false
         this.wasWithdrawing = false
         this.sim.start(perArmy, this.game.world.getSize(), hall.position)
+        const [width, height] = this.game.world.getSize()
+        this.ground = new Uint8Array(width * height)
+        this.sim.blocked = (x, y) => {
+            const at = y * width + x
+            this.ground[at] ||= this.game.pf.canStandOnGround([x, y]) ? 1 : 2
+            return this.ground[at] === 2
+        }
         this.say(`Битва армий! Две армии по ${perArmy} воинов идут навстречу друг другу. Жители бегут в ратушу.`)
+        this.say(`Красные и синие: ${this.describe(0)} против ${this.describe(1)}.`)
         return true
     }
 
@@ -30,6 +42,12 @@ export class Battle {
         if (!this.active) return
         const hall = domedHall(this.game)
         this.sim.barrier = hall && { x: hall.position[0], y: hall.position[1], r: DOME_RADIUS_TILES + 1 }
+        // New or ruined buildings change the way round.
+        this.sinceSurvey += deltaMs
+        if (this.sinceSurvey > 5000) {
+            this.sinceSurvey = 0
+            this.ground.fill(0)
+        }
         this.sim.update(deltaMs, this.hazards)
         if (!this.wasWithdrawing && this.sim.winner >= 0) {
             this.wasWithdrawing = true
@@ -37,8 +55,16 @@ export class Battle {
         }
         if (!this.active) {
             this.sim.stop()
+            this.ground = new Uint8Array(0)
             this.say('Поле боя опустело. Жители выходят из ратуши.')
         }
+    }
+
+    public describe(army: number) {
+        const general = this.sim.generals[army]
+        if (!general) return ''
+        const { name, formation } = general.doctrine
+        return `«${name}», ${FORMATION_NAMES[formation]}, ${ORDER_NAMES[general.order]}`
     }
 
     private say(message: string) {
